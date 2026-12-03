@@ -147,7 +147,8 @@ textarea{width:100%;min-height:210px;background:var(--soft);color:var(--ink);bor
 .big s{color:#d9e2f2;text-decoration:none}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-@media (max-width:520px){body{font-size:17px}h2{font-size:19px}.bot{flex-basis:60px;width:60px;height:60px}.bubble p{font-size:18px}.bcard{width:58px;height:110px;padding:5px;font-size:14px}.bcard .dots{gap:2px}.bcard .dots i{width:8px;height:8px}}
+.swipe{font-weight:800;color:var(--dim);font-size:15px;text-align:center}
+@media (max-width:520px){header{flex-wrap:nowrap;gap:8px;padding:8px 0}header h1,header .sp{display:none}.xp{flex:1;font-size:13px;gap:6px}.xp .bar{flex:1;width:auto;min-width:40px}#toasts{top:56px}body{font-size:17px}h2{font-size:19px}.bot{flex-basis:60px;width:60px;height:60px}.bubble p{font-size:18px}.bcard{width:58px;height:110px;padding:5px;font-size:14px}.bcard .dots{gap:2px}.bcard .dots i{width:8px;height:8px}}
 </style>
 </head>
 <body>
@@ -168,21 +169,32 @@ textarea{width:100%;min-height:210px;background:var(--soft);color:var(--ink);bor
 /* ---------- state ---------- */
 const KEY="keys2game.v2";
 let S={lv:{},ach:{},sound:true};
-try{const r=JSON.parse(localStorage.getItem(KEY)||"null");if(r&&r.lv)S={lv:r.lv,ach:r.ach||{},sound:r.sound!==false};}catch(e){}
-const BOT="BitKeysGameBot"; /* имя бота без @, подставляется при публикации */
-let tg=null, who="";
+try{const r=JSON.parse(localStorage.getItem(KEY)||"null");if(r&&r.lv)S={lv:r.lv,ach:r.ach||{},sound:r.sound!==false,reset:r.reset||0};}catch(e){}
+const BOT=""; /* имя бота без @: заполняется, когда у бота настроена кнопка игры */
+const GAME_URL="https://wakka19908-ai.github.io/bit-game/";
+const CKEY="keys2game_v2";
+let tg=null, who="", cloudReady=false;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cloudOK=()=>tg&&tg.CloudStorage&&tg.isVersionAtLeast&&tg.isVersionAtLeast("6.9");
-const save=()=>{const j=JSON.stringify(S);try{localStorage.setItem(KEY,j);}catch(e){} if(cloudOK()){try{tg.CloudStorage.setItem(KEY,j,()=>{});}catch(e){}}};
-const xpOf=st=>Object.values((st&&st.lv)||{}).reduce((a,l)=>a+(l.xp||0),0);
+const cloudPut=()=>{if(cloudOK()&&cloudReady){try{tg.CloudStorage.setItem(CKEY,JSON.stringify(S),e=>{if(e)console.warn("cloud save",e);});}catch(e){}}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} cloudPut();};
+function mergeCloud(r){
+  if(!r||!r.lv)return;
+  if((S.reset||0)>(r.reset||0))return; /* локальный сброс новее облака */
+  for(const k in r.lv){const a=S.lv[k]||{},c=r.lv[k]||{};S.lv[k]={done:(a.done||c.done)?1:0,stars:Math.max(a.stars||0,c.stars||0),xp:Math.max(a.xp||0,c.xp||0)};}
+  Object.assign(S.ach,r.ach||{}); S.reset=Math.max(S.reset||0,r.reset||0);
+}
 function initTG(){
   tg=window.Telegram&&window.Telegram.WebApp; if(!tg||!tg.initData){tg=null;return;}
-  try{tg.ready();tg.expand();who=((tg.initDataUnsafe||{}).user||{}).first_name||"";}catch(e){}
-  if(cloudOK())try{tg.CloudStorage.getItem(KEY,(err,val)=>{ if(err||!val)return; try{const r=JSON.parse(val); if(r&&r.lv&&xpOf(r)>xpOf(S)){S={lv:r.lv,ach:r.ach||{},sound:S.sound};try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} if(!$("#stage"))map();}}catch(e){} });}catch(e){}
-  if(!$("#stage")&&!$(".cards"))map();
+  try{tg.ready();tg.expand();if(tg.isVersionAtLeast&&tg.isVersionAtLeast("7.7")&&tg.disableVerticalSwipes)tg.disableVerticalSwipes();who=esc(((tg.initDataUnsafe||{}).user||{}).first_name||"");}catch(e){}
+  const redraw=()=>{ if($(".levels"))map(); else hud(ctxGain()); };
+  if(cloudOK()){try{tg.CloudStorage.getItem(CKEY,(err,val)=>{ if(err){console.warn("cloud load",err);return;} try{if(val)mergeCloud(JSON.parse(val));}catch(e){} cloudReady=true; save(); redraw(); });}catch(e){}}
+  redraw();
 }
+let liveCtx=null; const ctxGain=()=>liveCtx&&$("#stage")?Math.max(0,liveCtx.gain-((S.lv[liveCtx.i]||{}).xp||0)):0;
 const shareText=()=>{const d=LEVELS.filter((l,i)=>S.lv[i]&&S.lv[i].done).length;return `Я прохожу игру «От клавиши до игры»: ${totalXP()} очков, уровней ${d} из 6, звание «${rankOf(totalXP())}». Попробуй обогнать!`;};
-const shareURL=()=>"https://t.me/share/url?url="+encodeURIComponent("https://t.me/"+BOT+"?startapp")+"&text="+encodeURIComponent(shareText());
-const shareBtn=()=>BOT&&totalXP()>0?`<a class="btn ghost" id="share" href="${shareURL()}" target="_blank" rel="noopener">Поделиться в чате</a>`:"";
+const shareURL=()=>"https://t.me/share/url?url="+encodeURIComponent(BOT?"https://t.me/"+BOT+"?startapp":GAME_URL)+"&text="+encodeURIComponent(shareText());
+const shareBtn=()=>totalXP()>0?`<a class="btn ghost" id="share" href="${shareURL()}" target="_blank" rel="noopener">Поделиться в чате</a>`:"";
 function bindShare(){const a=$("#share"); if(a&&tg&&tg.openTelegramLink)a.onclick=e=>{e.preventDefault();try{tg.openTelegramLink(shareURL());}catch(x){location.href=shareURL();}};}
 const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s), app=$("#app");
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
@@ -200,7 +212,7 @@ const ACH={
  combo5:["🔥","Серия 5","5 правильных ответов подряд"],
  combo10:["⚡","Серия 10","10 правильных подряд"],
  perfect:["💎","Чистая работа","Уровень без единой ошибки"],
- nohint:["🦉","Сам догадался","Уровень без подсказок"],
+ nohint:["🦉","Сам догадался","Уровень без подсказок и ошибок"],
  keys:["⌨️","Клавишник","Пройдена клавиатура"],
  hw:["🔧","Вскрыл корпус","Знаешь, что внутри ноутбука"],
  bits:["🃏","Двоичный счёт","Собрал числа из карточек"],
@@ -230,7 +242,7 @@ function confetti(){ if(still)return; const cv=$("#fx"),c=cv.getContext("2d");cv
 function frame(ctx){
   app.innerHTML=`<div class="wrap"><div class="qbar"><span>Уровень ${ctx.i+1}</span><div class="bar"><i id="pb"></i></div><span id="pn"></span></div>
   <div class="talk">${botSVG()}<div class="bubble"><p id="quest"></p><button class="btn ghost small" id="hintb" type="button">💡 Подсказка</button></div></div>
-  <div class="stage" id="stage"></div><div class="fb" id="fb" aria-live="polite"></div></div>`;
+  <p class="swipe" id="swipe" hidden>↔ Картинка шире экрана: листай её пальцем вбок.</p><div class="stage" id="stage"></div><div class="fb" id="fb" aria-live="polite"></div></div>`;
   $("#hintb").onclick=()=>useHint(ctx);
 }
 function fb(ctx,html,cls,next){
@@ -241,7 +253,7 @@ function fb(ctx,html,cls,next){
 }
 function useHint(ctx){
   if(ctx.locked||!ctx.hint)return; ctx.tried=true; ctx.hints++; beep(440,.1);
-  if(ctx.hint.text&&!ctx.hint.shown){ctx.hint.shown=true;fb(ctx,`<b>💡 Подсказка.</b>${ctx.hint.text}`,"hint");$("#hintb").textContent="💡 Покажи ответ";}
+  if(ctx.hint.text&&!ctx.hint.shown){ctx.hint.shown=true;fb(ctx,`<b>💡 Подсказка.</b>${ctx.hint.text}`,"hint");if(ctx.hint.reveal)$("#hintb").textContent="💡 Покажи ответ";}
   else if(ctx.hint.reveal){ctx.hint.reveal();if(!ctx.hint.shown)fb(ctx,"<b>💡 Подсказка.</b>Смотри, что мигает.","hint");}
 }
 function win(ctx,msg,pts){
@@ -263,8 +275,8 @@ function seq(ctx,n,show){
   ctx.next=()=>{k++; if(k>=n)finish(ctx); else go();};
   go();
 }
-const pulse=sel=>()=>$$(sel).forEach(e=>e.classList.add("pulse"));
-function fit(sel,minW){const el=$(sel);if(!el)return;const f=()=>{if(!el.isConnected){removeEventListener("resize",f);return;}const w=$("#stage").clientWidth-38;el.style.zoom=w<minW?(w/minW):1;};addEventListener("resize",f);f();}
+const pulse=sel=>()=>$$(sel).forEach((e,i)=>{e.classList.add("pulse");if(!i)e.scrollIntoView({block:"nearest",inline:"center"});});
+function fit(sel,minW){const el=$(sel);if(!el)return;const f=()=>{if(!el.isConnected){removeEventListener("resize",f);return;}const w=$("#stage").clientWidth-38;const z=w<minW?Math.max(.74,w/minW):1;el.style.zoom=z;const n=$("#swipe");if(n)n.hidden=!(w<minW*.74);};addEventListener("resize",f);f();}
 function flash(el,cls,ms){el.classList.add(cls); if(ms)setTimeout(()=>el.classList.remove(cls),ms);}
 function choice(ctx,item,after){
   $("#quest").textContent=item.q;
@@ -300,7 +312,7 @@ function finish(ctx){
   if($("#copy"))bindCopy();
   window.scrollTo(0,0);
 }
-function start(i){ const ctx={i,mist:0,gain:0,hints:0,tm:0,tried:false,locked:false}; frame(ctx); LEVELS[i].play(ctx); window.scrollTo(0,0); }
+function start(i){ const ctx={i,mist:0,gain:0,hints:0,tm:0,tried:false,locked:false}; liveCtx=ctx; frame(ctx); LEVELS[i].play(ctx); window.scrollTo(0,0); }
 
 /* ---------- screens ---------- */
 function map(){
@@ -321,7 +333,7 @@ function map(){
   </div>`;
   $$(".lv:not(.lock)").forEach(b=>b.onclick=()=>brief(+b.dataset.i));
   let armed=false;
-  $("#reset").onclick=e=>{ if(!armed){armed=true;e.target.textContent="Нажми ещё раз: всё сотрётся";return;} S={lv:{},ach:{},sound:S.sound};save();map(); };
+  $("#reset").onclick=e=>{ if(!armed){armed=true;e.target.textContent="Нажми ещё раз: всё сотрётся";return;} S={lv:{},ach:{},sound:S.sound,reset:Date.now()};save();map(); };
   if($("#copy"))bindCopy(); bindShare();
 }
 const PROMPT=`Сделай браузерную игру в одном файле HTML: CSS и JavaScript внутри, без сторонних библиотек. Открой её в Canvas, чтобы я мог сразу играть.
@@ -398,11 +410,11 @@ function playKeys(ctx){
     }
   });
   seq(ctx,L1.length,i=>{clear();cur=L1[i];$("#quest").textContent=cur.q;
-    ctx.hint={text:cur.h,reveal:()=>(cur.k?[cur.k]:cur.c).forEach(k=>keys(k).forEach(x=>x.classList.add("pulse")))};});
+    ctx.hint={text:cur.h,reveal:()=>(cur.k?[cur.k]:cur.c).forEach((k,i)=>keys(k).forEach((x,j)=>{x.classList.add("pulse");if(!i&&!j)x.scrollIntoView({block:"nearest",inline:"center"});}))};});
 }
 
 /* ---------- level 2: hardware ---------- */
-const BUCK={in:["📥","Ввод","сообщает что-то компьютеру"],proc:["🧠","Обработка","думает и считает"],store:["🗄️","Хранение","запоминает"],out:["📤","Вывод","показывает или звучит"]};
+const BUCK={in:["📥","Ввод","сообщает что-то компьютеру"],proc:["⚙️","Обработка","думает и считает"],store:["💾","Хранение","запоминает"],out:["📤","Вывод","показывает или звучит"]};
 const SORT=[
  ["⌨️","Клавиатура","in","Клавиатурой ты сообщаешь компьютеру буквы и команды.","Ты нажимаешь, компьютер узнаёт. Информация идёт внутрь."],
  ["🖥️","Экран","out","Экран показывает тебе результат работы компьютера.","Компьютер показывает, ты смотришь. Информация идёт наружу."],
@@ -446,19 +458,20 @@ const ABC="АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
 const L3=[
  {n:1,q:"Открой карточки так, чтобы была видна ровно 1 точка.",h:"Нужна самая правая карточка.",f:"Открытая карточка это 1, закрытая это 0. Компьютер знает только эти две цифры."},
  {n:3,q:"Теперь покажи 3 точки.",h:"3 = 2 + 1.",f:"Заметил? На каждой карточке точек вдвое больше, чем на соседней справа."},
- {n:6,q:"Покажи 6 точек.",h:"6 = 4 + 2.",f:"Открыта, открыта, закрыта: компьютер запишет это как 110."},
+ {n:6,q:"Покажи 6 точек.",h:"6 = 4 + 2.",f:"Открыта, открыта, закрыта: компьютер запишет это как 00110."},
  {n:10,q:"Покажи 10 точек.",h:"10 = 8 + 2.",f:"Любое число собирается только одним способом. Попробуй найти второй, не получится!"},
  {n:21,q:"Сложнее: покажи 21 точку.",h:"21 = 16 + 4 + 1.",f:"Буквы компьютер тоже хранит числами. 21 в нашем шифре это буква У."},
  {n:31,q:"Какое самое большое число можно показать пятью карточками? Собери его.",h:"Открой все карточки.",f:"31! Если добавить шестую карточку с 32 точками, получится уже до 63."}
 ];
 function playBits(ctx){
-  const W=[16,8,4,2,1]; let bits=[0,0,0,0,0], cur;
+  const W=[16,8,4,2,1]; let bits=[0,0,0,0,0], cur, flips=0, need=0, warned=false;
   $("#stage").innerHTML=`<div class="bcards">${W.map((w,i)=>`<button type="button" class="bcard" data-i="${i}" aria-label="карточка ${w}"><span>${w}</span><span class="dots">${"<i></i>".repeat(w)}</span><span class="bit">0</span></button>`).join("")}</div>
    <div class="readout"><span>Точек: <b id="bv">0</b></span><span>Код: <b id="bb">00000</b></span><span>Буква: <b id="bc">·</b></span></div>`;
   const draw=()=>{const v=bits.reduce((a,b,i)=>a+b*W[i],0);$$(".bcard").forEach((b,i)=>{b.classList.toggle("on",!!bits[i]);b.querySelector(".bit").textContent=bits[i];});$("#bv").textContent=v;$("#bb").textContent=bits.join("");$("#bc").textContent=v?ABC[v-1]:"·";return v;};
-  $$(".bcard").forEach(b=>b.onclick=()=>{ if(ctx.locked)return; const i=+b.dataset.i; bits[i]^=1; b.classList.remove("pulse"); beep(300+i*70,.06); if(draw()===cur.n)win(ctx,cur.f); });
+  $$(".bcard").forEach(b=>b.onclick=()=>{ if(ctx.locked)return; const i=+b.dataset.i; bits[i]^=1; flips++; b.classList.remove("pulse"); beep(300+i*70,.06); if(draw()===cur.n)win(ctx,cur.f); else if(!warned&&flips>need+2){warned=true;miss(ctx,"Многовато переворотов. Не угадывай: сложи числа над открытыми карточками.");} });
   seq(ctx,L3.length,i=>{cur=L3[i];$("#quest").textContent=cur.q;fb(ctx,"Нажми на карточку, чтобы перевернуть её. Число сверху показывает, сколько на ней точек.","");
     if(draw()===cur.n){bits=bits.map(()=>0);draw();}
+    flips=0;warned=false;need=W.filter((w,j)=>!!(cur.n&w)!==!!bits[j]).length;
     ctx.hint={text:cur.h,reveal:()=>$$(".bcard").forEach((b,j)=>b.classList.toggle("pulse",!!(cur.n&W[j])!==!!bits[j]))};});
 }
 
@@ -467,7 +480,7 @@ const NODES={mac:[11,74,"💻","Твой ноутбук"],router:[29,32,"📡","
 const L4=[
  {q:"Ты набрал адрес игры и нажал return. Письмо с просьбой вылетело из ноутбука по воздуху. Кто его ловит?",k:"router",path:["mac","router"],h:"Коробочка с антеннами у тебя дома.",f:"Wi-Fi это радио между ноутбуком и роутером. Работает на несколько комнат."},
  {q:"Роутер сам ничего не знает, он как почтовый ящик. Кому он передаёт письмо по проводу?",k:"isp",path:["router","isp"],h:"Это компания, которой родители платят за интернет.",f:"Провайдер как почта: его провода соединяют твой дом со всем миром."},
- {q:"Беда: компьютеры не понимают названия сайтов, им нужен адрес из цифр. Кто знает все адреса?",k:"dns",path:["isp","dns","isp"],h:"Ищи книгу.",f:"DNS как телефонная книга: говоришь название сайта, получаешь его номер."},
+ {q:"Стоп! Чтобы отправить письмо дальше, нужен адрес сайта из цифр, а у нас только название. Кто подскажет адрес?",k:"dns",path:["isp","dns","isp"],h:"Ищи книгу.",f:"DNS как телефонная книга: говоришь название сайта, получаешь его номер."},
  {q:"Адрес есть! Куда теперь отправится письмо «дай мне игру»?",k:"server",path:["isp","server"],h:"Туда, где хранится игра.",f:"Сервер это компьютер без экрана. Он не спит и раздаёт файлы всем, кто попросит."},
  {q:"Сервер режет игру на маленькие посылки и на каждой пишет адрес. У кого они окажутся в самом конце?",k:"mac",end:1,path:["server","isp","router","mac"],h:"Кто просил игру?",f:"Посылки пришли к тебе через провайдера и роутер. Браузер склеил их, и игра запустилась."}
 ];
@@ -487,7 +500,7 @@ function playNet(ctx){
   $$(".node").forEach(b=>b.onclick=()=>{
     if(ctx.locked)return;
     if(b.dataset.k===cur.k){flash(b,"good",900);pkt.textContent=cur.end?"📦":"✉️";fly(cur.path,1);win(ctx,cur.f);}
-    else{flash(b,"wrong",600);miss(ctx,b.dataset.k==="sat"?"Спутник тут лишний: интернет идёт по проводам.":cur.end?"Это остановка по пути. А кто просил игру?":"Письмо не может перепрыгнуть сюда. Иди по пунктирной дорожке от конверта.");}
+    else{flash(b,"wrong",600);miss(ctx,b.dataset.k==="sat"?"Спутник тут лишний: интернет идёт по проводам.":cur.end?"Это остановка по пути. А кто просил игру?":cur.k==="dns"&&b.dataset.k==="server"?"Рано: сначала узнай адрес, без него письмо не дойдёт.":cur.k==="server"&&b.dataset.k==="dns"?"Адрес уже есть. Теперь письмо едет туда, где лежит игра.":"Письмо не может перепрыгнуть сюда. Иди по пунктирной дорожке от конверта.");}
   });
   seq(ctx,L4.length+L4Q.length,i=>{
     if(i<L4.length){cur=L4[i];$("#quest").textContent=cur.q;fb(ctx,"Конверт это твоя просьба. Нажми, куда он должен пойти дальше.","");ctx.hint={text:cur.h,reveal:pulse(`.node[data-k="${cur.k}"]`)};}
@@ -553,7 +566,7 @@ function playLoop(ctx){
   seq(ctx,3,i=>{
     step=i;
     if(i===0)build();
-    if(i===1){game();$("#quest").textContent="Игра ожила! Поймай 5 звёзд. Двигай корзину мышкой, пальцем или стрелками ← →.";fb(ctx,"Счётчик кадров вверху показывает, сколько раз игра уже повторила три шага.","");ctx.hint={text:"Веди мышку прямо по тёмному полю, корзина поедет за ней."};}
+    if(i===1){game();$("#quest").textContent="Игра ожила! Поймай 5 звёзд. Двигай корзину мышкой, пальцем или стрелками ← →.";fb(ctx,"Счётчик кадров вверху показывает, сколько раз игра уже повторила три шага.","");ctx.hint={text:"Веди мышку или палец прямо по тёмному полю, корзина поедет следом."};}
     if(i===2){g.base=g.caught;$("#quest").textContent="Теперь ты разработчик. Сдвинь ползунок, чтобы стало speed = 5, и поймай 3 звезды на этой скорости.";fb(ctx,"Ползунок меняет одно число в коде игры.","");ctx.hint={text:"Ползунок под игрой. Двигай его, пока жёлтое число не станет 5.",reveal:pulse("#spd")};}
   });
 }
