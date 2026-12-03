@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>От клавиши до игры</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a sticker-book adventure. Sky-blue page, chunky white stickers with thick ink outlines and hard drop shadows; every level owns one bright colour. A robot guide (Бит) speaks each task in a speech bubble, the playfield sits under it. Single bright theme by choice. */
+:root{
+  color-scheme: light;
+  --sky:#dff1ff; --paper:#ffffff; --ink:#1b2340; --dim:#566086;
+  --sun:#ffd23f; --coral:#ff6b5e; --mint:#35d39a; --blue:#3d8bff; --grape:#a06bff; --orange:#ff9f3f;
+  --soft:#eef4ff;
+  --display:"Unbounded","Arial Black",sans-serif;
+  --body:"Nunito","Trebuchet MS",Verdana,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--sky);color:var(--ink)}
+body{font-family:var(--body);font-weight:500;font-size:19px;line-height:1.45;padding:0 16px 56px;
+  background-image:radial-gradient(circle at 12px 12px,#c9e6fb 2.5px,transparent 3px);background-size:36px 36px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:4px solid var(--grape);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);font-weight:800;text-wrap:balance;margin:0;line-height:1.25}
+h1{font-size:18px} h2{font-size:24px} h3{font-size:14px;font-weight:600}
+p{margin:0}
+.wrap{max-width:920px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header{position:sticky;top:0;z-index:5;background:var(--sky);padding:12px 0;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;border-bottom:3px solid var(--ink)}
+header .sp{flex:1 1 60px}
+.xp{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px}
+.bar{width:130px;height:18px;border:3px solid var(--ink);border-radius:10px;background:var(--paper);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--mint);width:0;transition:width .4s}
+.btn{display:inline-block;text-decoration:none;color:var(--ink);background:var(--sun);border:3px solid var(--ink);border-radius:14px;padding:12px 20px;font-family:var(--display);font-weight:600;font-size:13px;box-shadow:0 5px 0 var(--ink);transition:transform .08s,box-shadow .08s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 6px 0 var(--ink)}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+.btn.ghost{background:var(--paper)} .btn.small{padding:7px 12px;font-size:11px;box-shadow:0 3px 0 var(--ink);border-radius:10px}
+.sticker{background:var(--paper);border:3px solid var(--ink);border-radius:20px;padding:18px;box-shadow:0 6px 0 var(--ink)}
+.lead{color:var(--dim);max-width:62ch}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+/* robot + bubble */
+.talk{display:flex;gap:14px;align-items:flex-end}
+.bot{flex:0 0 84px;width:84px;height:84px}
+.bot .m{display:none}.bot.idle .m-idle,.bot.happy .m-happy,.bot.sad .m-sad{display:inline}
+.bot.happy{animation:hop .5s}
+@keyframes hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-12px)}}
+.bubble{position:relative;flex:1;background:var(--paper);border:3px solid var(--ink);border-radius:20px;padding:16px 18px;box-shadow:0 6px 0 var(--ink);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;min-height:84px}
+.bubble:before{content:"";position:absolute;left:-13px;bottom:22px;width:20px;height:20px;background:var(--paper);border-left:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(45deg)}
+.bubble p{flex:1 1 280px;font-size:21px;font-weight:700}
+/* map */
+.levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:18px}
+.lv{position:relative;text-align:left;background:var(--paper);border:3px solid var(--ink);border-radius:22px;padding:0;box-shadow:0 7px 0 var(--ink);overflow:hidden;display:flex;flex-direction:column;transition:transform .12s}
+.lv:not(.lock):hover{transform:translateY(-4px) rotate(-.6deg)}
+.lv .top{height:96px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:3px solid var(--ink);font-size:52px}
+.lv .n{font-family:var(--display);font-weight:800;font-size:40px;color:var(--ink)}
+.lv .txt{padding:14px 18px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.lv b{font-family:var(--display);font-weight:600;font-size:15px;line-height:1.3}
+.lv small{color:var(--dim);font-size:16px}
+.lv.lock{filter:grayscale(1);opacity:.55;cursor:not-allowed}
+.stars{font-size:22px;letter-spacing:2px;color:#f4b400;-webkit-text-stroke:1px var(--ink)}
+.stars s{color:#d9e2f2;text-decoration:none}
+.achs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.ach{display:flex;gap:10px;align-items:center;border:3px solid var(--ink);border-radius:16px;padding:10px;background:var(--paper);filter:grayscale(1);opacity:.5}
+.ach.on{filter:none;opacity:1;background:#fff7d6}
+.ach i{font-style:normal;font-size:30px}
+.ach b{display:block;font-weight:800;font-size:16px}.ach span{font-size:14px;color:var(--dim);line-height:1.25;display:block}
+/* brief */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.card{background:var(--paper);border:3px solid var(--ink);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.card .ic{font-size:34px;line-height:1}
+.card ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+kbd{font-family:var(--body);font-weight:800;font-size:14px;background:var(--soft);border:2px solid var(--ink);border-bottom-width:4px;border-radius:7px;padding:1px 7px;white-space:nowrap}
+/* play */
+.qbar{display:flex;gap:12px;align-items:center;font-weight:800;font-size:15px;color:var(--dim)}
+.qbar .bar{flex:1;width:auto}
+.stage{background:var(--paper);border:3px solid var(--ink);border-radius:20px;padding:16px;box-shadow:0 6px 0 var(--ink);overflow-x:auto}
+.fb{min-height:76px;border:3px dashed #9fb6d6;border-radius:18px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:rgba(255,255,255,.6)}
+.fb.ok{border:3px solid var(--ink);background:#d9f8ea}.fb.bad{border:3px solid var(--ink);background:#ffe1dd}.fb.hint{border:3px solid var(--ink);background:#fff3c4}
+.fb p{flex:1 1 260px}
+.fb b{font-weight:800;margin-right:8px}
+.pulse{animation:pulse .7s infinite alternate;position:relative;z-index:1}
+@keyframes pulse{from{box-shadow:0 0 0 0 var(--grape)}to{box-shadow:0 0 0 7px var(--grape)}}
+.good{background:var(--mint)!important}.wrong{background:var(--coral)!important;animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+/* keyboard */
+.kb{min-width:640px;display:flex;flex-direction:column;gap:6px;background:#cfd8ea;border:3px solid var(--ink);border-radius:18px;padding:12px}
+.kr{display:flex;gap:6px}
+.k{flex:1 1 0;min-width:0;height:44px;background:var(--paper);border:2px solid var(--ink);border-bottom-width:5px;border-radius:9px;font-weight:800;font-size:13px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+.k small{font-weight:700;font-size:11px;color:var(--dim)}
+.k.z-fn{background:#fff3c4}.k.z-mod{background:#d6e6ff}.k.z-sp{background:#d9f8ea}
+.k:hover{filter:brightness(.94)}
+.k.sel{background:var(--sun)}
+.kr.fnrow .k{height:36px}
+.ud{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px}.ud .k{height:21px;flex:none;border-bottom-width:2px;border-radius:6px}
+.pad{margin:8px auto 0;width:38%;height:56px;border:2px solid var(--ink);border-radius:12px;background:#e9eef8;display:grid;place-items:center;color:var(--dim);font-size:15px;font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px;color:var(--dim);font-weight:700}
+.legend i{display:inline-block;width:14px;height:14px;border:2px solid var(--ink);border-radius:4px;vertical-align:-2px;margin-right:5px}
+/* sort + hardware */
+.device{display:flex;flex-direction:column;align-items:center;gap:4px;margin:4px auto 16px;font-family:var(--display);font-weight:600;font-size:16px}
+.device span{font-size:72px;line-height:1.1}
+.buckets{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.bucket{border:3px solid var(--ink);border-radius:16px;padding:14px 10px;background:var(--soft);box-shadow:0 5px 0 var(--ink);display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800}
+.bucket span{font-size:30px}.bucket small{font-weight:600;color:var(--dim);font-size:14px}
+.bucket:hover{filter:brightness(.95)}
+.mac{min-width:540px;display:flex;flex-direction:column;gap:10px}
+.inside{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;background:#cfd8ea;border:3px solid var(--ink);border-radius:18px;padding:12px}
+.part{background:var(--paper);border:3px solid var(--ink);border-radius:14px;font-weight:800;font-size:14px;line-height:1.2;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:84px;justify-content:center}
+.part span{font-size:30px;line-height:1}
+.part:hover{filter:brightness(.94)}
+#p-screen{flex-direction:row;gap:10px;min-height:64px;background:#d6e6ff}
+#p-battery{grid-column:1/5;flex-direction:row;gap:10px;min-height:60px;background:#d9f8ea}#p-input{grid-column:1/5;flex-direction:row;gap:10px;min-height:56px}
+/* binary cards */
+.bcards{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.bcard{width:112px;height:140px;border:3px solid var(--ink);border-radius:16px;background:var(--ink);box-shadow:0 5px 0 var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px;color:#8d98bd;font-family:var(--display);font-weight:800;font-size:18px}
+.bcard .dots{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;place-items:center;flex:1;align-content:center;visibility:hidden}
+.bcard .dots i{width:14px;height:14px;border-radius:50%;background:var(--ink)}
+.bcard.on{background:var(--sun);color:var(--ink)}.bcard.on .dots{visibility:visible}
+.bcard .bit{font-size:13px}
+.readout{display:flex;gap:10px 24px;justify-content:center;align-items:center;margin-top:18px;font-weight:800;font-size:20px;flex-wrap:wrap}
+.readout b{font-family:var(--display);font-size:28px;color:var(--blue)}
+/* net */
+.net{position:relative;min-width:580px;height:330px;background:linear-gradient(#eaf6ff,#d6efdf);border:3px solid var(--ink);border-radius:18px;overflow:hidden}
+.net svg{position:absolute;inset:0;width:100%;height:100%}
+.net line{stroke:var(--ink);stroke-width:3;stroke-dasharray:7 7;vector-effect:non-scaling-stroke;opacity:.55}
+.node{position:absolute;transform:translate(-50%,-50%);width:118px;background:var(--paper);border:3px solid var(--ink);border-radius:14px;font-weight:800;font-size:14px;line-height:1.15;padding:6px 4px;display:flex;flex-direction:column;align-items:center;box-shadow:0 4px 0 var(--ink)}
+.node span{font-size:30px;line-height:1.1}
+.node:hover{filter:brightness(.94)}
+.pkt{position:absolute;font-size:26px;transform:translate(-50%,-90%);transition:left .45s linear,top .45s linear;pointer-events:none;z-index:2}
+/* choices */
+.opts{display:flex;flex-direction:column;gap:12px}
+.opt{text-align:left;background:var(--soft);border:3px solid var(--ink);border-radius:14px;padding:13px 16px;font-weight:700;box-shadow:0 4px 0 var(--ink)}
+.opt:hover{filter:brightness(.95)}
+.opt.off{opacity:.3;pointer-events:none;text-decoration:line-through}
+.built{margin-top:16px;border:3px dashed #9fb6d6;border-radius:14px;padding:12px;color:var(--dim);font-size:16px;white-space:pre-wrap}
+/* loop */
+.slots{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:800;margin-bottom:14px}
+.slot{min-width:150px;min-height:48px;border:3px dashed #9fb6d6;border-radius:12px;display:grid;place-items:center;padding:6px 10px;text-align:center;color:var(--dim)}
+.slot.f{border:3px solid var(--ink);background:var(--mint);color:var(--ink)}
+canvas#cv{display:block;width:100%;max-width:640px;margin:0 auto;border:3px solid var(--ink);border-radius:14px;touch-action:none;background:#1b2340}
+.code{font-family:"Courier New",monospace;font-weight:700;background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;margin-top:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:17px}
+.code b{color:var(--sun)} .code input{flex:1 1 160px;accent-color:var(--sun)}
+textarea{width:100%;min-height:210px;background:var(--soft);color:var(--ink);border:3px solid var(--ink);border-radius:14px;font-family:"Courier New",monospace;font-size:15px;padding:12px;resize:vertical}
+#toasts{position:fixed;left:50%;transform:translateX(-50%);top:66px;z-index:9;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:max-content;max-width:90vw}
+.toast{background:var(--sun);padding:10px 16px;border:3px solid var(--ink);border-radius:14px;box-shadow:0 5px 0 var(--ink);font-weight:800;max-width:300px;animation:hop .5s}
+.toast small{display:block;font-weight:700;font-size:13px}
+.big{font-size:54px;letter-spacing:6px;color:#f4b400;-webkit-text-stroke:2px var(--ink)}
+.big s{color:#d9e2f2;text-decoration:none}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (max-width:520px){body{font-size:17px}h2{font-size:19px}.bot{flex-basis:60px;width:60px;height:60px}.bubble p{font-size:18px}.bcard{width:58px;height:110px;padding:5px;font-size:14px}.bcard .dots{gap:2px}.bcard .dots i{width:8px;height:8px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>От клавиши до игры</h1>
+  <span class="sp"></span>
+  <div class="xp"><span id="rank">Новичок</span><div class="bar"><i id="xpbar"></i></div><span id="xpn">0</span></div>
+  <button class="btn ghost small" id="snd" type="button">Звук: вкл</button>
+  <button class="btn ghost small" id="home" type="button">Карта</button>
+</header>
+<main id="app"></main>
+</div>
+<div id="toasts"></div>
+<canvas id="fx"></canvas>
+<script>
+"use strict";
+/* ---------- state ---------- */
+const KEY="keys2game.v2";
+let S={lv:{},ach:{},sound:true};
+try{const r=JSON.parse(localStorage.getItem(KEY)||"null");if(r&&r.lv)S={lv:r.lv,ach:r.ach||{},sound:r.sound!==false};}catch(e){}
+const BOT="BitKeysGameBot"; /* имя бота без @, подставляется при публикации */
+let tg=null, who="";
+const cloudOK=()=>tg&&tg.CloudStorage&&tg.isVersionAtLeast&&tg.isVersionAtLeast("6.9");
+const save=()=>{const j=JSON.stringify(S);try{localStorage.setItem(KEY,j);}catch(e){} if(cloudOK()){try{tg.CloudStorage.setItem(KEY,j,()=>{});}catch(e){}}};
+const xpOf=st=>Object.values((st&&st.lv)||{}).reduce((a,l)=>a+(l.xp||0),0);
+function initTG(){
+  tg=window.Telegram&&window.Telegram.WebApp; if(!tg||!tg.initData){tg=null;return;}
+  try{tg.ready();tg.expand();who=((tg.initDataUnsafe||{}).user||{}).first_name||"";}catch(e){}
+  if(cloudOK())try{tg.CloudStorage.getItem(KEY,(err,val)=>{ if(err||!val)return; try{const r=JSON.parse(val); if(r&&r.lv&&xpOf(r)>xpOf(S)){S={lv:r.lv,ach:r.ach||{},sound:S.sound};try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} if(!$("#stage"))map();}}catch(e){} });}catch(e){}
+  if(!$("#stage")&&!$(".cards"))map();
+}
+const shareText=()=>{const d=LEVELS.filter((l,i)=>S.lv[i]&&S.lv[i].done).length;return `Я прохожу игру «От клавиши до игры»: ${totalXP()} очков, уровней ${d} из 6, звание «${rankOf(totalXP())}». Попробуй обогнать!`;};
+const shareURL=()=>"https://t.me/share/url?url="+encodeURIComponent("https://t.me/"+BOT+"?startapp")+"&text="+encodeURIComponent(shareText());
+const shareBtn=()=>BOT&&totalXP()>0?`<a class="btn ghost" id="share" href="${shareURL()}" target="_blank" rel="noopener">Поделиться в чате</a>`:"";
+function bindShare(){const a=$("#share"); if(a&&tg&&tg.openTelegramLink)a.onclick=e=>{e.preventDefault();try{tg.openTelegramLink(shareURL());}catch(x){location.href=shareURL();}};}
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s), app=$("#app");
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+let streak=0, actx=null;
+function beep(f,d,type){ if(!S.sound)return; try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.type=type||"triangle";o.frequency.value=f;g.gain.value=.07;g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+(d||.12));o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+(d||.12));}catch(e){} }
+const jingle=()=>[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.18),i*110));
+const RANKS=[[0,"Новичок"],[90,"Юный техник"],[200,"Механик"],[320,"Инженер"],[420,"Создатель игр"]];
+const MAXXP=460;
+const totalXP=()=>Object.values(S.lv).reduce((a,l)=>a+(l.xp||0),0);
+const rankOf=x=>RANKS.filter(r=>x>=r[0]).pop()[1];
+function hud(extra){const x=totalXP()+(extra||0);$("#xpn").textContent=x+" очков";$("#xpbar").style.width=Math.min(100,x/MAXXP*100)+"%";$("#rank").textContent=rankOf(x);$("#snd").textContent="Звук: "+(S.sound?"вкл":"выкл");}
+const ACH={
+ first:["🌱","Первый шаг","Первый правильный ответ"],
+ combo5:["🔥","Серия 5","5 правильных ответов подряд"],
+ combo10:["⚡","Серия 10","10 правильных подряд"],
+ perfect:["💎","Чистая работа","Уровень без единой ошибки"],
+ nohint:["🦉","Сам догадался","Уровень без подсказок"],
+ keys:["⌨️","Клавишник","Пройдена клавиатура"],
+ hw:["🔧","Вскрыл корпус","Знаешь, что внутри ноутбука"],
+ bits:["🃏","Двоичный счёт","Собрал числа из карточек"],
+ net:["📦","Пакет доставлен","Провёл запрос до сервера"],
+ loop:["🎮","Игровой цикл","Запустил свою мини-игру"],
+ prompt:["✍️","Автор запроса","Собрал запрос для ChatGPT"],
+ all3:["🏆","Отличник","Три звезды на всех уровнях"],
+ diploma:["🎓","Диплом","Пройдены все шесть уровней"]
+};
+function grant(id){ if(S.ach[id])return; S.ach[id]=1; save(); const t=document.createElement("div"); t.className="toast"; t.setAttribute("role","status"); t.innerHTML=`${ACH[id][0]} ${ACH[id][1]}<small>новая ачивка</small>`; $("#toasts").appendChild(t); setTimeout(()=>t.remove(),2800); }
+const botSVG=(mood)=>`<svg class="bot ${mood||"idle"}" id="bot" viewBox="0 0 84 84" aria-hidden="true">
+ <line x1="42" y1="6" x2="42" y2="18" stroke="#1b2340" stroke-width="3"/><circle cx="42" cy="6" r="5" fill="#ff6b5e" stroke="#1b2340" stroke-width="3"/>
+ <rect x="4" y="34" width="8" height="18" rx="3" fill="#ffd23f" stroke="#1b2340" stroke-width="3"/><rect x="72" y="34" width="8" height="18" rx="3" fill="#ffd23f" stroke="#1b2340" stroke-width="3"/>
+ <rect x="10" y="18" width="64" height="56" rx="16" fill="#3d8bff" stroke="#1b2340" stroke-width="3"/>
+ <rect x="18" y="26" width="48" height="30" rx="10" fill="#fff" stroke="#1b2340" stroke-width="3"/>
+ <circle cx="32" cy="41" r="5" fill="#1b2340"/><circle cx="52" cy="41" r="5" fill="#1b2340"/>
+ <path class="m m-idle" d="M34 64h16" stroke="#1b2340" stroke-width="3" stroke-linecap="round" fill="none"/>
+ <path class="m m-happy" d="M32 61q10 9 20 0" stroke="#1b2340" stroke-width="3" stroke-linecap="round" fill="#fff"/>
+ <path class="m m-sad" d="M33 67q9 -7 18 0" stroke="#1b2340" stroke-width="3" stroke-linecap="round" fill="none"/></svg>`;
+const mood=m=>{const b=$("#bot");if(b){b.classList.remove("idle","happy","sad");void b.offsetWidth;b.classList.add(m);}};
+/* confetti */
+function confetti(){ if(still)return; const cv=$("#fx"),c=cv.getContext("2d");cv.width=innerWidth;cv.height=innerHeight;
+  const col=["#ffd23f","#ff6b5e","#35d39a","#3d8bff","#a06bff"],P=[...Array(90)].map(()=>({x:innerWidth/2,y:innerHeight*.35,vx:(Math.random()-.5)*14,vy:-Math.random()*13-3,s:6+Math.random()*7,c:col[Math.floor(Math.random()*5)],r:Math.random()*6}));
+  let n=0;(function f(){c.clearRect(0,0,cv.width,cv.height);for(const p of P){p.x+=p.vx;p.y+=p.vy;p.vy+=.35;p.r+=.2;c.save();c.translate(p.x,p.y);c.rotate(p.r);c.fillStyle=p.c;c.fillRect(-p.s/2,-p.s/2,p.s,p.s*.6);c.restore();}if(++n<110)requestAnimationFrame(f);else c.clearRect(0,0,cv.width,cv.height);})(); }
+
+/* ---------- level flow helpers ---------- */
+function frame(ctx){
+  app.innerHTML=`<div class="wrap"><div class="qbar"><span>Уровень ${ctx.i+1}</span><div class="bar"><i id="pb"></i></div><span id="pn"></span></div>
+  <div class="talk">${botSVG()}<div class="bubble"><p id="quest"></p><button class="btn ghost small" id="hintb" type="button">💡 Подсказка</button></div></div>
+  <div class="stage" id="stage"></div><div class="fb" id="fb" aria-live="polite"></div></div>`;
+  $("#hintb").onclick=()=>useHint(ctx);
+}
+function fb(ctx,html,cls,next){
+  const el=$("#fb"); el.className="fb "+(cls||"");
+  el.innerHTML=`<p>${html}</p>`+(next?`<button class="btn" id="next" type="button">Дальше</button>`:"");
+  if(cls)el.scrollIntoView({block:"nearest"});
+  if(next){$("#next").onclick=()=>ctx.next();$("#next").focus({preventScroll:true});}
+}
+function useHint(ctx){
+  if(ctx.locked||!ctx.hint)return; ctx.tried=true; ctx.hints++; beep(440,.1);
+  if(ctx.hint.text&&!ctx.hint.shown){ctx.hint.shown=true;fb(ctx,`<b>💡 Подсказка.</b>${ctx.hint.text}`,"hint");$("#hintb").textContent="💡 Покажи ответ";}
+  else if(ctx.hint.reveal){ctx.hint.reveal();if(!ctx.hint.shown)fb(ctx,"<b>💡 Подсказка.</b>Смотри, что мигает.","hint");}
+}
+function win(ctx,msg,pts){
+  const p=ctx.tried?Math.ceil((pts||10)/2):(pts||10); ctx.gain+=p; ctx.locked=true; streak++;
+  $$(".pulse").forEach(e=>e.classList.remove("pulse"));
+  grant("first"); if(streak>=5)grant("combo5"); if(streak>=10)grant("combo10");
+  hud(Math.max(0,ctx.gain-((S.lv[ctx.i]||{}).xp||0))); beep(784,.1); setTimeout(()=>beep(1047,.14),90); mood("happy");
+  fb(ctx,`<b>Верно! +${p}</b>${msg}`,"ok",true);
+}
+function miss(ctx,msg){
+  ctx.mist++; ctx.tm++; ctx.tried=true; streak=0; beep(180,.2,"sawtooth"); mood("sad");
+  const auto=ctx.tm>=2&&ctx.hint&&ctx.hint.reveal;
+  fb(ctx,`<b>Не совсем.</b>${msg}${auto?" Я подсвечу правильный ответ.":""}`,"bad");
+  if(auto)ctx.hint.reveal();
+}
+function seq(ctx,n,show){
+  let k=0;
+  const go=()=>{ctx.tried=false;ctx.locked=false;ctx.tm=0;ctx.hint=null;$("#pb").style.width=(k/n*100)+"%";$("#pn").textContent=(k+1)+" из "+n;$("#hintb").textContent="💡 Подсказка";mood("idle");fb(ctx,"Нажми на правильный ответ. Если трудно, жми «Подсказка».","");show(k);};
+  ctx.next=()=>{k++; if(k>=n)finish(ctx); else go();};
+  go();
+}
+const pulse=sel=>()=>$$(sel).forEach(e=>e.classList.add("pulse"));
+function fit(sel,minW){const el=$(sel);if(!el)return;const f=()=>{if(!el.isConnected){removeEventListener("resize",f);return;}const w=$("#stage").clientWidth-38;el.style.zoom=w<minW?(w/minW):1;};addEventListener("resize",f);f();}
+function flash(el,cls,ms){el.classList.add(cls); if(ms)setTimeout(()=>el.classList.remove(cls),ms);}
+function choice(ctx,item,after){
+  $("#quest").textContent=item.q;
+  const built=item.built?`<div class="built">${item.built}</div>`:"";
+  $("#stage").innerHTML=`<div class="opts">${shuffle(item.o).map(o=>`<button class="opt" type="button" data-ok="${o[1]?1:0}" data-why="${o[2].replace(/"/g,"&quot;")}">${o[0]}</button>`).join("")}</div>${built}`;
+  ctx.hint={text:item.h||"",reveal:()=>{const w=[...$$('.opt[data-ok="0"]:not(.off)')];if(w.length)w[0].classList.add("off");else pulse('.opt[data-ok="1"]')();}};
+  $$(".opt").forEach(b=>b.onclick=()=>{
+    if(ctx.locked)return;
+    if(b.dataset.ok==="1"){flash(b,"good");win(ctx,b.dataset.why);if(after)after();}
+    else{flash(b,"wrong",700);b.classList.add("off");miss(ctx,b.dataset.why);}
+  });
+}
+function finish(ctx){
+  const stars=ctx.mist===0?3:ctx.mist<=2?2:1, prev=S.lv[ctx.i]||{};
+  S.lv[ctx.i]={done:1,stars:Math.max(stars,prev.stars||0),xp:Math.max(ctx.gain,prev.xp||0)};
+  save(); grant(LEVELS[ctx.i].ach); if(ctx.mist===0)grant("perfect"); if(ctx.hints===0&&ctx.mist===0)grant("nohint");
+  if(LEVELS.every((l,i)=>S.lv[i]&&S.lv[i].done))grant("diploma");
+  if(LEVELS.every((l,i)=>S.lv[i]&&S.lv[i].stars===3))grant("all3");
+  hud(); jingle(); confetti();
+  const last=ctx.i===LEVELS.length-1;
+  app.innerHTML=`<div class="wrap"><div class="sticker" style="display:flex;flex-direction:column;gap:14px;align-items:flex-start">
+   <div class="talk" style="align-self:stretch">${botSVG("happy")}<div class="bubble"><p>${stars===3?"Идеально! Ни одной ошибки.":stars===2?"Отлично получилось!":"Уровень пройден! Хочешь три звезды, пройди ещё раз."}</p></div></div>
+   <h2>Уровень ${ctx.i+1} пройден</h2>
+   <div class="big">${"★".repeat(stars)}<s>${"★".repeat(3-stars)}</s></div>
+   <p><b>+${ctx.gain} очков.</b> Ошибок: ${ctx.mist}. Подсказок: ${ctx.hints}.</p>
+   <p class="lead">${LEVELS[ctx.i].outro}</p>
+   ${ctx.extra||""}
+   <div class="row"><button class="btn" id="go" type="button">${last?"К диплому":"Следующий уровень"}</button><button class="btn ghost" id="again" type="button">Пройти ещё раз</button>${shareBtn()}</div>
+  </div></div>`;
+  bindShare();
+  $("#go").onclick=()=>last?map():brief(ctx.i+1);
+  $("#again").onclick=()=>start(ctx.i);
+  if($("#copy"))bindCopy();
+  window.scrollTo(0,0);
+}
+function start(i){ const ctx={i,mist:0,gain:0,hints:0,tm:0,tried:false,locked:false}; frame(ctx); LEVELS[i].play(ctx); window.scrollTo(0,0); }
+
+/* ---------- screens ---------- */
+function map(){
+  hud(); streak=0;
+  const allDone=LEVELS.every((l,i)=>S.lv[i]&&S.lv[i].done), any=Object.keys(S.lv).length>0;
+  const cards=LEVELS.map((l,i)=>{
+    const st=S.lv[i]||{}, open=i===0||(S.lv[i-1]&&S.lv[i-1].done);
+    const stars=st.done?"★".repeat(st.stars)+"<s>"+"★".repeat(3-st.stars)+"</s>":(open?"<s>★★★</s>":"🔒");
+    return `<button type="button" class="lv ${open?"":"lock"}" data-i="${i}" ${open?"":"disabled"}><span class="top" style="background:${l.color}"><span class="n">${i+1}</span><span>${l.icon}</span></span><span class="txt"><b>${l.title}</b><small>${l.sub}</small><span class="stars">${stars}</span></span></button>`;
+  }).join("");
+  const got=Object.keys(ACH).filter(a=>S.ach[a]).length;
+  app.innerHTML=`<div class="wrap">
+   ${allDone?diploma():`<div class="talk">${botSVG("happy")}<div class="bubble"><p>${any?`С возвращением${who?", "+who:""}! Продолжим?`:"Привет"+(who?", "+who:"")+"! Я робот Бит. Пройдём шесть уровней: от клавиш ноутбука до твоей собственной игры. Это займёт 10–15 минут."}</p></div></div>`}
+   <div class="levels">${cards}</div>
+   <h2>Ачивки: ${got} из ${Object.keys(ACH).length}</h2>
+   <div class="achs">${Object.entries(ACH).map(([k,v])=>`<div class="ach ${S.ach[k]?"on":""}"><i>${v[0]}</i><div><b>${v[1]}</b><span>${v[2]}</span></div></div>`).join("")}</div>
+   <div class="row">${shareBtn()}<button class="btn ghost small" id="reset" type="button">Начать заново</button></div>
+  </div>`;
+  $$(".lv:not(.lock)").forEach(b=>b.onclick=()=>brief(+b.dataset.i));
+  let armed=false;
+  $("#reset").onclick=e=>{ if(!armed){armed=true;e.target.textContent="Нажми ещё раз: всё сотрётся";return;} S={lv:{},ach:{},sound:S.sound};save();map(); };
+  if($("#copy"))bindCopy(); bindShare();
+}
+const PROMPT=`Сделай браузерную игру в одном файле HTML: CSS и JavaScript внутри, без сторонних библиотек. Открой её в Canvas, чтобы я мог сразу играть.
+Идея: корзина внизу экрана ловит падающие звёзды.
+Управление: стрелки влево и вправо на клавиатуре, на телефоне касание.
+Правила: пойманная звезда даёт 1 очко. Три пропущенные звезды заканчивают игру. Покажи счёт и кнопку «Заново».
+Вид: яркий мультяшный стиль, ночное небо, простые фигуры вместо картинок.
+Сначала коротко опиши план, потом пришли весь код целиком.`;
+const promptBox=()=>`<h3>Готовый запрос для ChatGPT</h3><textarea id="ptext" readonly>${PROMPT}</textarea><div class="row"><button class="btn small" id="copy" type="button">Скопировать запрос</button><span id="copied" class="lead"></span></div>`;
+function bindCopy(){ $("#copy").onclick=()=>{ const t=$("#ptext"); const done=()=>$("#copied").textContent="Скопировано. Вставь в новый чат."; const sel=()=>{t.select();$("#copied").textContent="Текст выделен: нажми ⌘C.";}; try{navigator.clipboard.writeText(t.value).then(done,sel);}catch(e){sel();} }; }
+function diploma(){
+  const stars=LEVELS.reduce((a,l,i)=>a+S.lv[i].stars,0);
+  return `<div class="sticker" style="display:flex;flex-direction:column;gap:12px;background:#fff7d6">
+   <div class="talk">${botSVG("happy")}<div class="bubble"><p>Ты прошёл всё! Теперь сделай свою игру.</p></div></div>
+   <h2>🎓 Диплом: ${rankOf(totalXP())}</h2>
+   <p><b>${totalXP()} очков</b> из ${MAXXP}. Звёзд: ${stars} из 18.</p>
+   <p class="lead">Что дальше: скопируй запрос ниже, вставь его в ChatGPT и получи первую игру. Потом меняй по одной вещи за раз: скорость, цвета, новые правила.</p>
+   ${promptBox()}</div>`;
+}
+function brief(i){
+  const l=LEVELS[i];
+  app.innerHTML=`<div class="wrap"><div class="talk">${botSVG()}<div class="bubble"><p>${l.intro}</p></div></div><h2>Уровень ${i+1}. ${l.title}</h2>
+   <div class="cards">${l.brief.map(c=>`<div class="card"><span class="ic">${c[0]}</span><h3>${c[1]}</h3>${c[2]}</div>`).join("")}</div>
+   <div class="row"><button class="btn" id="go" type="button">Играть</button><button class="btn ghost" id="back" type="button">К карте</button></div></div>`;
+  $("#go").onclick=()=>start(i); $("#back").onclick=map; window.scrollTo(0,0);
+}
+
+/* ---------- level 1: keyboard ---------- */
+const KD={esc:"esc: отмена и выход.",f1:"F1: экран темнее.",f2:"F2: экран ярче.",f3:"F3: показать все окна.",f4:"F4: поиск.",f5:"F5: печать голосом.",f6:"F6: режим «Не беспокоить».",f7:"F7: предыдущая песня.",f8:"F8: пауза.",f9:"F9: следующая песня.",f10:"F10: выключить звук.",f11:"F11: звук тише.",f12:"F12: звук громче.",touchid:"Touch ID: включение и отпечаток пальца.",del:"delete: стирает букву.",tab:"tab: отступ.",caps:"caps lock: все буквы большие.",ret:"return: ввод.",shift:"shift: большая буква.",fn:"fn: смена языка.",ctrl:"control.",opt:"option.",cmd:"command.",space:"пробел.",left:"стрелка влево.",right:"стрелка вправо.",up:"стрелка вверх.",down:"стрелка вниз."};
+const FN=["☀−","☀+","▭▭","⌕","mic","☾","◀◀","▶❙","▶▶","♪×","♪−","♪+"];
+const ZONE={esc:"sp",del:"sp",tab:"sp",caps:"sp",ret:"sp",touchid:"sp",space:"sp",shift:"mod",fn:"mod",ctrl:"mod",opt:"mod",cmd:"mod"};
+function kbHTML(){
+  const key=(id,lab,w,sub)=>`<button type="button" class="k ${/^f\d/.test(id)?"z-fn":ZONE[id]?"z-"+ZONE[id]:""}" data-k="${id}" style="flex-grow:${w||1}">${lab}${sub?`<small>${sub}</small>`:""}</button>`;
+  const letters=(en,ru)=>en.split("").map((c,i)=>key(c,c.toUpperCase(),1,ru[i])).join("");
+  return `<div class="kb">
+  <div class="kr fnrow">${key("esc","esc",1.5)}${FN.map((s,i)=>key("f"+(i+1),s,1,"F"+(i+1))).join("")}${key("touchid","☝",1)}</div>
+  <div class="kr">${"`1234567890-=".split("").map(c=>key(c,c)).join("")}${key("del","delete",1.5)}</div>
+  <div class="kr">${key("tab","tab",1.5)}${letters("qwertyuiop[]","йцукенгшщзхъ")}${key("\\","\\")}</div>
+  <div class="kr">${key("caps","caps",1.8)}${letters("asdfghjkl;'","фывапролджэ")}${key("ret","return",1.7)}</div>
+  <div class="kr">${key("shift","shift",2.25)}${letters("zxcvbnm,./","ячсмитьбю.")}${key("shift","shift",2.25)}</div>
+  <div class="kr">${key("fn","fn",1,"язык")}${key("ctrl","ctrl",1)}${key("opt","opt",1,"⌥")}${key("cmd","cmd",1.25,"⌘")}${key("space","пробел",5)}${key("cmd","cmd",1.25,"⌘")}${key("opt","opt",1,"⌥")}${key("left","←")}<span class="ud">${key("up","↑")}${key("down","↓")}</span>${key("right","→")}</div>
+  <div class="pad">трекпад</div></div>
+  <div class="legend"><span><i style="background:#fff3c4"></i>верхний ряд: яркость, музыка, звук</span><span><i style="background:#d6e6ff"></i>клавиши-помощники</span><span><i style="background:#d9f8ea"></i>особые клавиши</span></div>`;
+}
+const L1=[
+ {q:"Найди самую длинную клавишу. Она ставит пробел между словами.",k:"space",h:"Она в самом низу, посередине.",f:"Пробел такой длинный, потому что его нажимают чаще всех."},
+ {q:"Ошибся в слове. Какая клавиша стирает букву?",k:"del",h:"Ищи справа вверху, на ней написано delete.",f:"Delete стирает букву слева от курсора."},
+ {q:"Найди главную клавишу Mac. На ней значок ⌘.",k:"cmd",h:"Их две, они стоят по бокам от пробела.",f:"Command ⌘ вместе с другими клавишами даёт команды: копировать, вставить, отменить."},
+ {q:"Какую клавишу держат, чтобы напечатать БОЛЬШУЮ букву?",k:"shift",h:"Синяя клавиша слева или справа, называется shift.",f:"Shift есть с обеих сторон, чтобы было удобно любой руке."},
+ {q:"На экране темно. Какая клавиша делает экран ярче?",k:"f2",h:"Жёлтый верхний ряд, слева. Ищи солнышко с плюсом.",f:"Солнце с минусом (F1) делает темнее, с плюсом (F2) ярче."},
+ {q:"Хочется погромче! Какая клавиша прибавляет звук?",k:"f12",h:"Жёлтый верхний ряд, справа. Ищи нотку с плюсом.",f:"Три клавиши звука стоят рядом: выключить, тише, громче."},
+ {q:"Какая кнопка включает ноутбук и узнаёт тебя по пальцу?",k:"touchid",h:"Самый правый верхний угол.",f:"Это Touch ID. Он и включает ноутбук, и работает как замок по отпечатку."},
+ {q:"Сочетание: скопируй текст. Нажми ⌘ и ещё одну букву.",c:["cmd","c"],h:"Копировать по-английски Copy. Нужна первая буква.",f:"⌘C копирует. Компьютер кладёт текст в невидимый карман."},
+ {q:"Сочетание: вставь то, что скопировал.",c:["cmd","v"],h:"Нужная буква стоит сразу справа от C.",f:"⌘V вставляет. C и V соседи, чтобы нажимать одной рукой."},
+ {q:"Сочетание: отмени ошибку, верни как было.",c:["cmd","z"],h:"Это первая буква в нижнем ряду букв.",f:"⌘Z отменяет последнее действие. Самое спасительное сочетание!"}
+];
+function playKeys(ctx){
+  $("#stage").innerHTML=kbHTML();fit(".kb",640);
+  let sel=[], cur;
+  const keys=k=>$$(`.k[data-k="${CSS.escape(k)}"]`);
+  const clear=()=>{sel=[];$$(".k").forEach(b=>b.classList.remove("sel","good","wrong","pulse"));};
+  $$(".k").forEach(b=>b.onclick=()=>{
+    if(ctx.locked)return; const k=b.dataset.k; beep(330,.04);
+    if(cur.k){
+      if(k===cur.k){keys(k).forEach(x=>x.classList.add("good"));win(ctx,cur.f);}
+      else{flash(b,"wrong",600);miss(ctx,"Это "+(KD[k]||("буква или знак «"+k.toUpperCase()+"»."))+" Попробуй другую.");}
+    }else{
+      if(sel.includes(k)){sel=sel.filter(x=>x!==k);keys(k).forEach(x=>x.classList.remove("sel"));return;}
+      sel.push(k);keys(k).forEach(x=>x.classList.add("sel"));
+      if(sel.length===cur.c.length){
+        if(cur.c.every(x=>sel.includes(x))){sel.forEach(s=>keys(s).forEach(x=>{x.classList.remove("sel");x.classList.add("good");}));win(ctx,cur.f);}
+        else{sel.forEach(q=>keys(q).forEach(x=>{x.classList.remove("sel");flash(x,"wrong",600);}));sel=[];miss(ctx,"Не те клавиши. Сначала нажми ⌘, потом одну букву.");}
+      }
+    }
+  });
+  seq(ctx,L1.length,i=>{clear();cur=L1[i];$("#quest").textContent=cur.q;
+    ctx.hint={text:cur.h,reveal:()=>(cur.k?[cur.k]:cur.c).forEach(k=>keys(k).forEach(x=>x.classList.add("pulse")))};});
+}
+
+/* ---------- level 2: hardware ---------- */
+const BUCK={in:["📥","Ввод","сообщает что-то компьютеру"],proc:["🧠","Обработка","думает и считает"],store:["🗄️","Хранение","запоминает"],out:["📤","Вывод","показывает или звучит"]};
+const SORT=[
+ ["⌨️","Клавиатура","in","Клавиатурой ты сообщаешь компьютеру буквы и команды.","Ты нажимаешь, компьютер узнаёт. Информация идёт внутрь."],
+ ["🖥️","Экран","out","Экран показывает тебе результат работы компьютера.","Компьютер показывает, ты смотришь. Информация идёт наружу."],
+ ["🎤","Микрофон","in","Микрофон передаёт твой голос внутрь компьютера.","Ты говоришь, компьютер слушает."],
+ ["🧠","Чип (процессор)","proc","Чип это мозг: он считает и решает, что делать.","Эта часть ничего не показывает и не хранит. Она думает."],
+ ["🔊","Динамики","out","Динамики выдают звук наружу, для тебя.","Компьютер играет музыку, ты слушаешь."],
+ ["🗄️","Накопитель SSD","store","Накопитель хранит твои файлы, фото и игры.","Это шкаф компьютера."]
+];
+const PARTS={screen:["🖥️","Экран"],chip:["🧠","Чип: мозг"],ram:["📝","Память"],ssd:["🗄️","Накопитель"],wifi:["📡","Wi-Fi"],battery:["🔋","Батарея"],input:["⌨️","Клавиатура и трекпад"]};
+const L2=[
+ {q:"Эта часть как школьная парта: на ней лежит всё, с чем ты работаешь сейчас. Выключил ноутбук, и парта пустая.",k:"ram",h:"Она очень быстрая, но всё забывает. Не путай со шкафом.",f:"Память держит открытые программы и вкладки. Чем её больше, тем больше дел сразу."},
+ {q:"А эта часть как шкаф: хранит фото и игры годами, даже когда ноутбук выключен.",k:"ssd",h:"На ней нарисован шкафчик с ящиками.",f:"Накопитель хранит всё надолго. Он медленнее памяти, зато намного вместительнее."},
+ {q:"Открыто 60 вкладок, и ноутбук тормозит. Какой части не хватает места?",k:"ram",h:"Вкладки лежат «на парте», а не в шкафу.",f:"Памяти. Закрой лишние вкладки, и парта освободится."},
+ {q:"Без этой части ноутбук работает только от розетки. Она занимает больше всего места внутри.",k:"battery",h:"Самая длинная зелёная деталь.",f:"Батарея. В тонком ноутбуке почти всё место отдано ей."}
+];
+function playHW(ctx){
+  const macHTML=()=>{const p=id=>`<button type="button" class="part" id="p-${id}" data-k="${id}"><span>${PARTS[id][0]}</span>${PARTS[id][1]}</button>`;return `<div class="mac">${p("screen")}<div class="inside">${p("chip")}${p("ram")}${p("ssd")}${p("wifi")}${p("battery")}${p("input")}</div></div>`;};
+  seq(ctx,SORT.length+L2.length,i=>{
+    if(i<SORT.length){
+      const d=SORT[i];
+      $("#quest").textContent="Любой компьютер делает четыре дела. Какое из них делает эта часть?";
+      $("#stage").innerHTML=`<div class="device"><span>${d[0]}</span>${d[1]}</div><div class="buckets">${Object.entries(BUCK).map(([k,b])=>`<button type="button" class="bucket" data-k="${k}"><span>${b[0]}</span>${b[1]}<small>${b[2]}</small></button>`).join("")}</div>`;
+      ctx.hint={text:d[4],reveal:pulse(`.bucket[data-k="${d[2]}"]`)};
+      $$(".bucket").forEach(b=>b.onclick=()=>{ if(ctx.locked)return;
+        if(b.dataset.k===d[2]){flash(b,"good");win(ctx,d[3]);}
+        else{flash(b,"wrong",600);miss(ctx,"«"+BUCK[b.dataset.k][1]+"» значит: "+BUCK[b.dataset.k][2]+". Подумай, куда идёт информация.");}});
+    }else{
+      const cur=L2[i-SORT.length];
+      if(!$(".mac")){$("#stage").innerHTML=macHTML();fit(".mac",540);}
+      $$(".part").forEach(b=>{b.classList.remove("good","wrong","pulse");b.onclick=()=>{ if(ctx.locked)return;
+        if(b.dataset.k===cur.k){flash(b,"good");win(ctx,cur.f);}
+        else{flash(b,"wrong",600);miss(ctx,"Это «"+PARTS[b.dataset.k][1]+"». Прочитай описание ещё раз.");}};});
+      $("#quest").textContent="Ноутбук без крышки. "+cur.q;
+      ctx.hint={text:cur.h,reveal:pulse("#p-"+cur.k)};
+    }
+  });
+}
+
+/* ---------- level 3: binary cards ---------- */
+const ABC="АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+const L3=[
+ {n:1,q:"Открой карточки так, чтобы была видна ровно 1 точка.",h:"Нужна самая правая карточка.",f:"Открытая карточка это 1, закрытая это 0. Компьютер знает только эти две цифры."},
+ {n:3,q:"Теперь покажи 3 точки.",h:"3 = 2 + 1.",f:"Заметил? На каждой карточке точек вдвое больше, чем на соседней справа."},
+ {n:6,q:"Покажи 6 точек.",h:"6 = 4 + 2.",f:"Открыта, открыта, закрыта: компьютер запишет это как 110."},
+ {n:10,q:"Покажи 10 точек.",h:"10 = 8 + 2.",f:"Любое число собирается только одним способом. Попробуй найти второй, не получится!"},
+ {n:21,q:"Сложнее: покажи 21 точку.",h:"21 = 16 + 4 + 1.",f:"Буквы компьютер тоже хранит числами. 21 в нашем шифре это буква У."},
+ {n:31,q:"Какое самое большое число можно показать пятью карточками? Собери его.",h:"Открой все карточки.",f:"31! Если добавить шестую карточку с 32 точками, получится уже до 63."}
+];
+function playBits(ctx){
+  const W=[16,8,4,2,1]; let bits=[0,0,0,0,0], cur;
+  $("#stage").innerHTML=`<div class="bcards">${W.map((w,i)=>`<button type="button" class="bcard" data-i="${i}" aria-label="карточка ${w}"><span>${w}</span><span class="dots">${"<i></i>".repeat(w)}</span><span class="bit">0</span></button>`).join("")}</div>
+   <div class="readout"><span>Точек: <b id="bv">0</b></span><span>Код: <b id="bb">00000</b></span><span>Буква: <b id="bc">·</b></span></div>`;
+  const draw=()=>{const v=bits.reduce((a,b,i)=>a+b*W[i],0);$$(".bcard").forEach((b,i)=>{b.classList.toggle("on",!!bits[i]);b.querySelector(".bit").textContent=bits[i];});$("#bv").textContent=v;$("#bb").textContent=bits.join("");$("#bc").textContent=v?ABC[v-1]:"·";return v;};
+  $$(".bcard").forEach(b=>b.onclick=()=>{ if(ctx.locked)return; const i=+b.dataset.i; bits[i]^=1; b.classList.remove("pulse"); beep(300+i*70,.06); if(draw()===cur.n)win(ctx,cur.f); });
+  seq(ctx,L3.length,i=>{cur=L3[i];$("#quest").textContent=cur.q;fb(ctx,"Нажми на карточку, чтобы перевернуть её. Число сверху показывает, сколько на ней точек.","");
+    if(draw()===cur.n){bits=bits.map(()=>0);draw();}
+    ctx.hint={text:cur.h,reveal:()=>$$(".bcard").forEach((b,j)=>b.classList.toggle("pulse",!!(cur.n&W[j])!==!!bits[j]))};});
+}
+
+/* ---------- level 4: internet ---------- */
+const NODES={mac:[11,74,"💻","Твой ноутбук"],router:[29,32,"📡","Wi-Fi роутер"],isp:[52,72,"🏢","Провайдер"],dns:[72,24,"📖","DNS: книга адресов"],server:[89,68,"🗄️","Сервер игры"],sat:[50,12,"🛰️","Спутник"]};
+const L4=[
+ {q:"Ты набрал адрес игры и нажал return. Письмо с просьбой вылетело из ноутбука по воздуху. Кто его ловит?",k:"router",path:["mac","router"],h:"Коробочка с антеннами у тебя дома.",f:"Wi-Fi это радио между ноутбуком и роутером. Работает на несколько комнат."},
+ {q:"Роутер сам ничего не знает, он как почтовый ящик. Кому он передаёт письмо по проводу?",k:"isp",path:["router","isp"],h:"Это компания, которой родители платят за интернет.",f:"Провайдер как почта: его провода соединяют твой дом со всем миром."},
+ {q:"Беда: компьютеры не понимают названия сайтов, им нужен адрес из цифр. Кто знает все адреса?",k:"dns",path:["isp","dns","isp"],h:"Ищи книгу.",f:"DNS как телефонная книга: говоришь название сайта, получаешь его номер."},
+ {q:"Адрес есть! Куда теперь отправится письмо «дай мне игру»?",k:"server",path:["isp","server"],h:"Туда, где хранится игра.",f:"Сервер это компьютер без экрана. Он не спит и раздаёт файлы всем, кто попросит."},
+ {q:"Сервер режет игру на маленькие посылки и на каждой пишет адрес. У кого они окажутся в самом конце?",k:"mac",end:1,path:["server","isp","router","mac"],h:"Кто просил игру?",f:"Посылки пришли к тебе через провайдера и роутер. Браузер склеил их, и игра запустилась."}
+];
+const L4Q=[
+ {q:"Что такое Wi-Fi?",h:"Вспомни первый шаг письма.",o:[["Радио между ноутбуком и роутером",1,"Верно! Поэтому бывает так: Wi-Fi есть, а интернета нет. Значит, поломка дальше роутера."],["Другое название интернета",0,"Интернет это провода по всему миру, а Wi-Fi только последние метры до тебя."],["Спутник в космосе",0,"Почти весь интернет идёт по проводам, даже по дну океана."]]},
+ {q:"Одна посылка потерялась по дороге. Что будет?",h:"Интернет умеет исправлять такие ошибки.",o:[["Ноутбук попросит прислать её ещё раз",1,"Да! Все посылки пронумерованы, пропажу сразу заметно."],["Игра не откроется никогда",0,"Посылки теряются часто, и интернет к этому готов."],["Интернет сломается у всех",0,"У интернета нет главной кнопки, каждая посылка идёт сама."]]},
+ {q:"Игра загрузилась. Где она теперь работает?",h:"Посылки ведь уже у тебя.",o:[["На твоём ноутбуке",1,"Точно! Поэтому простая браузерная игра работает, даже если интернет потом пропал."],["На сервере, далеко",0,"Сервер только отдал файлы. Запускает их твой браузер."],["Внутри роутера",0,"Роутер только передаёт посылки."]]}
+];
+function playNet(ctx){
+  const lines=[["mac","router"],["router","isp"],["isp","dns"],["isp","server"]];
+  $("#stage").innerHTML=`<div class="net"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines.map(([a,b])=>`<line x1="${NODES[a][0]}" y1="${NODES[a][1]}" x2="${NODES[b][0]}" y2="${NODES[b][1]}"/>`).join("")}</svg>
+   ${Object.entries(NODES).map(([k,v])=>`<button type="button" class="node" data-k="${k}" style="left:${v[0]}%;top:${v[1]}%"><span>${v[2]}</span>${v[3]}</button>`).join("")}<div class="pkt" id="pkt" style="left:11%;top:74%">✉️</div></div>`;
+  fit(".net",580);
+  const pkt=$("#pkt");
+  const fly=(path,i)=>{ if(!pkt.isConnected||i>=path.length)return; pkt.style.left=NODES[path[i]][0]+"%"; pkt.style.top=NODES[path[i]][1]+"%"; setTimeout(()=>fly(path,i+1),still?0:470); };
+  let cur;
+  $$(".node").forEach(b=>b.onclick=()=>{
+    if(ctx.locked)return;
+    if(b.dataset.k===cur.k){flash(b,"good",900);pkt.textContent=cur.end?"📦":"✉️";fly(cur.path,1);win(ctx,cur.f);}
+    else{flash(b,"wrong",600);miss(ctx,b.dataset.k==="sat"?"Спутник тут лишний: интернет идёт по проводам.":cur.end?"Это остановка по пути. А кто просил игру?":"Письмо не может перепрыгнуть сюда. Иди по пунктирной дорожке от конверта.");}
+  });
+  seq(ctx,L4.length+L4Q.length,i=>{
+    if(i<L4.length){cur=L4[i];$("#quest").textContent=cur.q;fb(ctx,"Конверт это твоя просьба. Нажми, куда он должен пойти дальше.","");ctx.hint={text:cur.h,reveal:pulse(`.node[data-k="${cur.k}"]`)};}
+    else choice(ctx,L4Q[i-L4.length]);
+  });
+}
+
+/* ---------- level 5: game loop ---------- */
+const LOOP=[["in","🎮 ВВОД: узнать, какие клавиши нажал игрок"],["up","⚙️ ОБНОВЛЕНИЕ: сдвинуть всё и проверить, кто кого поймал"],["dr","🎨 РИСОВАНИЕ: нарисовать новую картинку"]];
+function playLoop(ctx){
+  let step=0, g=null;
+  const stage=$("#stage");
+  const build=()=>{
+    $("#quest").textContent="Игра много раз в секунду повторяет три шага. Расставь их по порядку.";
+    let filled=0;
+    stage.innerHTML=`<div class="slots"><span class="slot" id="s0">шаг 1</span>➜<span class="slot" id="s1">шаг 2</span>➜<span class="slot" id="s2">шаг 3</span>➜ и снова, 60 раз в секунду</div><div class="opts">${shuffle(LOOP).map(l=>`<button type="button" class="opt" data-k="${l[0]}">${l[1]}</button>`).join("")}</div>`;
+    fb(ctx,"Что игра должна узнать раньше, чем двигать и рисовать?","");
+    ctx.hint={text:"Сначала узнаём, чего хочет игрок. Потом двигаем. В конце рисуем.",reveal:()=>pulse(`.opt[data-k="${LOOP[filled][0]}"]`)()};
+    $$(".opt").forEach(b=>b.onclick=()=>{
+      if(ctx.locked||b.disabled)return;
+      if(b.dataset.k===LOOP[filled][0]){const s=$("#s"+filled);s.textContent=b.textContent.split(":")[0];s.classList.add("f");b.disabled=true;b.classList.remove("pulse");b.classList.add("good");filled++;beep(500+filled*90,.1);
+        if(filled===3)win(ctx,"Ввод, обновление, рисование. Так работает любая игра на свете!",20);}
+      else{flash(b,"wrong",600);miss(ctx,filled===0?"Сначала игра должна узнать, чего хочет игрок.":"Рисовать рано: всё ещё стоит на старых местах.");}
+    });
+  };
+  const game=()=>{
+    stage.innerHTML=`<canvas id="cv" width="480" height="270"></canvas><div class="code"><span>let speed = <b id="sv">2</b>; // скорость звёзд</span><input type="range" id="spd" min="1" max="8" value="2" aria-label="скорость звёзд"></div>`;
+    const cv=$("#cv"), c=cv.getContext("2d");
+    g={px:240,stars:[],caught:0,frame:0,speed:2,keys:{},fps:0,last:performance.now(),acc:0,n:0,base:0};
+    cv._g=g;
+    const bg=[...Array(40)].map(()=>[Math.random()*480,Math.random()*230,Math.random()*1.6+.4]);
+    $("#spd").oninput=e=>{g.speed=+e.target.value;$("#sv").textContent=g.speed;if(step===2)g.base=g.caught;};
+    const mv=e=>{const r=cv.getBoundingClientRect();g.px=Math.max(34,Math.min(446,(e.clientX-r.left)/r.width*480));};
+    cv.addEventListener("pointermove",mv);cv.addEventListener("pointerdown",mv);
+    const kd=e=>{if(e.target&&e.target.tagName==="INPUT")return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){g.keys[e.key]=e.type==="keydown";e.preventDefault();}};
+    window.addEventListener("keydown",kd);window.addEventListener("keyup",kd);
+    const check=()=>{
+      if(ctx.locked)return;
+      if(step===1&&g.caught-g.base>=5)win(ctx,"Каждый раз игра проверяла: звезда рядом с корзиной? Это шаг «обновление».",20);
+      if(step===2&&g.speed===5&&g.caught-g.base>=3)win(ctx,"Ты поменял одно число, и игра стала другой. Так разработчики настраивают игры.",20);
+    };
+    const star=(x,y,r)=>{c.beginPath();for(let i=0;i<10;i++){const a=Math.PI/5*i-Math.PI/2,q=i%2?r*.45:r;c.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q);}c.closePath();c.fill();c.stroke();};
+    const tick=t=>{
+      if(!cv.isConnected){window.removeEventListener("keydown",kd);window.removeEventListener("keyup",kd);return;}
+      /* ввод */
+      if(g.keys.ArrowLeft)g.px=Math.max(34,g.px-7); if(g.keys.ArrowRight)g.px=Math.min(446,g.px+7);
+      /* обновление */
+      g.frame++; if(g.frame%45===1&&g.stars.length<4)g.stars.push({x:34+Math.random()*412,y:-12});
+      const dtf=Math.min(2,Math.max(.5,(t-g.last)/16.67));
+      for(const s of g.stars){s.y+=g.speed*dtf; if(s.y>=232&&s.y<256&&Math.abs(s.x-g.px)<40){s.dead=1;g.caught++;beep(880,.07);check();}else if(s.y>285)s.dead=1;}
+      g.stars=g.stars.filter(s=>!s.dead);
+      g.acc+=t-g.last;g.last=t;g.n++; if(g.acc>=500){g.fps=Math.round(g.n*1000/g.acc);g.acc=0;g.n=0;}
+      /* рисование */
+      const gr=c.createLinearGradient(0,0,0,270);gr.addColorStop(0,"#1b2340");gr.addColorStop(1,"#3a3f8f");c.fillStyle=gr;c.fillRect(0,0,480,270);
+      c.fillStyle="#fff";for(const b of bg)c.fillRect(b[0],b[1],b[2],b[2]);
+      c.lineWidth=2;c.strokeStyle="#1b2340";c.fillStyle="#ffd23f";for(const s of g.stars)star(s.x,s.y,13);
+      c.fillStyle="#ff6b5e";c.beginPath();c.moveTo(g.px-36,238);c.lineTo(g.px+36,238);c.lineTo(g.px+26,262);c.lineTo(g.px-26,262);c.closePath();c.fill();c.stroke();
+      c.fillStyle="#fff";c.font="bold 13px sans-serif";c.fillText("⭐ "+(g.caught-g.base)+"     кадр № "+g.frame+"     "+g.fps+" кадров в секунду",10,20);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  seq(ctx,3,i=>{
+    step=i;
+    if(i===0)build();
+    if(i===1){game();$("#quest").textContent="Игра ожила! Поймай 5 звёзд. Двигай корзину мышкой, пальцем или стрелками ← →.";fb(ctx,"Счётчик кадров вверху показывает, сколько раз игра уже повторила три шага.","");ctx.hint={text:"Веди мышку прямо по тёмному полю, корзина поедет за ней."};}
+    if(i===2){g.base=g.caught;$("#quest").textContent="Теперь ты разработчик. Сдвинь ползунок, чтобы стало speed = 5, и поймай 3 звезды на этой скорости.";fb(ctx,"Ползунок меняет одно число в коде игры.","");ctx.hint={text:"Ползунок под игрой. Двигай его, пока жёлтое число не станет 5.",reveal:pulse("#spd")};}
+  });
+}
+
+/* ---------- level 6: prompt ---------- */
+const L6=[
+ {q:"Шаг 1. Идея. Какая просьба даст работающую игру?",line:"Идея: корзина внизу ловит падающие звёзды.",h:"Чем проще идея, тем лучше результат.",o:[["Корзина внизу экрана ловит падающие звёзды",1,"Одна фраза, одно действие. Маленькую игру ChatGPT обычно пишет целиком с первой попытки."],["Сделай игру как Minecraft, только лучше",0,"Такие игры годами делают сотни людей. За один ответ получится сломанный кусочек."],["Сделай какую-нибудь игру",0,"Получишь случайную игру и не сможешь объяснить, что в ней поправить."]]},
+ {q:"Шаг 2. Формат. Как попросить, чтобы игру можно было сразу запустить?",line:"Формат: один файл HTML, открыть в Canvas.",h:"Игра должна уместиться в один файл.",o:[["Один файл HTML, всё внутри, и открой в Canvas",1,"Один файл запускается в окне рядом с чатом. Или сохрани его и открой двойным щелчком."],["Сделай 3D-игру для приставки",0,"Такую игру в чате не запустить."],["Формат выбери сам",0,"Тогда придёт много файлов и длинная инструкция вместо игры."]]},
+ {q:"Шаг 3. Управление. Это шаг «ввод» из прошлого уровня. Что написать?",line:"Управление: стрелки на клавиатуре, касание на телефоне.",h:"Назови точные клавиши.",o:[["Стрелки влево и вправо, а на телефоне пальцем",1,"Точные клавиши не оставляют места для догадок."],["Управление придумай сам",0,"Может получиться игра, в которую неудобно играть."],["Чтобы было удобно",0,"«Удобно» у каждого своё. Нужны конкретные клавиши."]]},
+ {q:"Шаг 4. Правила. Как объяснить победу и проигрыш?",line:"Правила: звезда +1 очко, три пропуска = конец, кнопка «Заново».",h:"В правилах должны быть числа.",o:[["Звезда даёт 1 очко, три пропуска и игра окончена, покажи счёт и кнопку «Заново»",1,"Числа и конец игры превращают картинку в настоящую игру."],["Чтобы было весело",0,"Веселье нельзя написать кодом. А очки и правила можно."],["Правила добавим потом",0,"Без правил выйдет мультик, а не игра."]]},
+ {q:"Шаг 5. Как игра выглядит. Какой вариант надёжнее?",line:"Вид: яркий мультяшный стиль, простые фигуры.",h:"Фигуры рисуются кодом и никогда не теряются.",o:[["Яркий мультяшный стиль, ночное небо, простые фигуры вместо картинок",1,"Фигуры рисует сам код. Красивые картинки добавишь позже."],["Графика как в кино",0,"Код так рисовать не умеет. Выйдет пусто или криво."],["Возьми картинки из интернета",0,"Чужие картинки часто не загружаются, и игра остаётся пустой."]]},
+ {q:"Игра готова, хочется улучшить. Как просить изменения?",h:"Маленькое изменение легко проверить.",o:[["По одной вещи за раз: «сделай звёзды чуть быстрее»",1,"Если стало хуже, ты точно знаешь, что вернуть назад."],["«Переделай всё, мне не нравится»",0,"ChatGPT не знает, что именно плохо, и сломает то, что работало."],["Десять просьб в одном сообщении",0,"Половина потеряется, а если что-то сломается, не поймёшь из-за чего."]]}
+];
+function playPrompt(ctx){
+  const done=[];
+  seq(ctx,L6.length,i=>{
+    const it=L6[i];
+    choice(ctx,{q:it.q,o:it.o,h:it.h,built:"Твой запрос собирается здесь:\n"+(done.length?done.join("\n"):"пока пусто")},()=>{if(it.line)done.push(it.line);const b=$(".built");if(b)b.textContent="Твой запрос собирается здесь:\n"+done.join("\n");});
+  });
+  ctx.extra=promptBox();
+}
+
+/* ---------- level data ---------- */
+const LEVELS=[
+ {title:"Клавиатура MacBook Air",sub:"Найди клавиши и выучи три главных сочетания",icon:"⌨️",color:"var(--sun)",ach:"keys",play:playKeys,
+  intro:"Посмотри шпаргалку, а потом ищи клавиши на нарисованной клавиатуре. Нажимай мышкой прямо по картинке.",
+  outro:"Запомни: жёлтый ряд сверху управляет яркостью и звуком, а ⌘ рядом с пробелом даёт команды.",
+  brief:[
+   ["☀️","Верхний ряд","<ul><li><kbd>esc</kbd> слева: отмена</li><li>Солнышки: экран темнее и ярче</li><li>Стрелочки: музыка назад, пауза, вперёд</li><li>Нотки: звук выключить, тише, громче</li><li>Справа кнопка включения с отпечатком пальца</li></ul>"],
+   ["⌘","Клавиши-помощники","<ul><li><kbd>shift</kbd> делает большую букву</li><li><kbd>command ⌘</kbd> даёт команды</li><li><kbd>fn</kbd> меняет язык (так настроено на большинстве Mac)</li><li><kbd>control</kbd> и <kbd>option</kbd> нужны реже</li></ul>"],
+   ["✨","Особые клавиши","<ul><li><kbd>delete</kbd> стирает букву</li><li><kbd>return</kbd> новая строка или «готово»</li><li><kbd>пробел</kbd> место между словами</li><li><kbd>tab</kbd> отступ, <kbd>caps lock</kbd> все буквы большие</li></ul>"],
+   ["🤝","Сочетания","<ul><li><kbd>⌘C</kbd> копировать</li><li><kbd>⌘V</kbd> вставить</li><li><kbd>⌘Z</kbd> отменить ошибку</li><li><kbd>⌘ пробел</kbd> поиск</li><li><kbd>⌘⇧4</kbd> снимок экрана</li></ul>"],
+   ["👆","Трекпад","<ul><li>Один палец: стрелка и щелчок</li><li>Два пальца: листать страницу</li><li>Щелчок двумя пальцами: меню</li><li>Развести пальцы: увеличить</li></ul>"]
+  ]},
+ {title:"Что внутри компьютера",sub:"Четыре дела компьютера и его главные части",icon:"🔧",color:"var(--coral)",ach:"hw",play:playHW,
+  intro:"Телефон, ноутбук и игровая приставка устроены одинаково. Сначала разложим части по четырём делам, а потом заглянем под крышку.",
+  outro:"Запомни цепочку: ввод сообщает, чип думает, память и накопитель помнят, вывод показывает.",
+  brief:[
+   ["📥","Ввод","<p>Так компьютер узнаёт, чего ты хочешь: клавиатура, трекпад, микрофон, камера.</p>"],
+   ["🧠","Обработка","<p>Чип это мозг. Он умеет только простое: сложить, сравнить. Зато миллиарды раз в секунду. В MacBook Air он почти не греется, поэтому внутри нет вентилятора.</p>"],
+   ["🗄️","Хранение","<p>Память как парта: быстрая, но после выключения пустая. Накопитель как шкаф: хранит фото и игры годами.</p>"],
+   ["📤","Вывод","<p>Так компьютер отвечает тебе: экран показывает, динамики звучат.</p>"]
+  ]},
+ {title:"Секретный код из 0 и 1",sub:"Собирай числа из карточек с точками",icon:"🃏",color:"var(--mint)",ach:"bits",play:playBits,
+  intro:"Внутри компьютера миллиарды крошечных выключателей. Каждый или выключен (0), или включён (1). Попробуй считать так же, как он.",
+  outro:"Числа, буквы, картинки и музыка в компьютере записаны одинаково: длинными рядами нулей и единиц.",
+  brief:[
+   ["🃏","Пять карточек","<p>На карточках 16, 8, 4, 2 и 1 точка. Каждая вдвое больше соседки справа.</p>"],
+   ["👆","Открыта или закрыта","<p>Открытая карточка это 1, закрытая это 0. Считай только точки на открытых. Открыты 4 и 1, значит всего 5.</p>"],
+   ["🔤","Буквы тоже числа","<p>Если пронумеровать алфавит, любое слово можно записать числами: А это 1, Б это 2. Так компьютер хранит текст.</p>"]
+  ]},
+ {title:"Путешествие в интернет",sub:"Доставь письмо на сервер и получи игру",icon:"🌍",color:"var(--blue)",ach:"net",play:playNet,
+  intro:"Интернет похож на почту. Только письма летят так быстро, что успевают облететь Землю, пока ты моргаешь. Проводи одно письмо сам.",
+  outro:"Так приходит любая страница и любая игра: название превращается в адрес, просьба летит на сервер, а обратно едут посылки.",
+  brief:[
+   ["📡","Wi-Fi и роутер","<p>Ноутбук по радио говорит с роутером. Это всего несколько комнат. Дальше роутер шлёт всё по проводу.</p>"],
+   ["🏢","Провайдер","<p>Это компания-почтальон. Её провода соединяют твой дом со всем миром, даже по дну океана.</p>"],
+   ["📖","Книга адресов DNS","<p>У каждого компьютера в сети адрес из цифр. DNS по названию сайта находит его адрес.</p>"],
+   ["📦","Сервер и посылки","<p>Сервер это компьютер, который хранит сайт или игру. Он режет файлы на маленькие посылки и шлёт их тебе.</p>"]
+  ]},
+ {title:"Как устроена игра",sub:"Собери игровой цикл и поймай звёзды",icon:"🎮",color:"var(--orange)",ach:"loop",play:playLoop,
+  intro:"Браузерная игра это обычная страница с секретом внутри. Собери её главный механизм и сыграй в то, что получилось!",
+  outro:"Теперь ты можешь описать любую игру тремя словами: что на вводе, что обновляется и что рисуется.",
+  brief:[
+   ["📄","Три языка","<ul><li>HTML: скелет страницы</li><li>CSS: одежда, цвета и шрифты</li><li>JavaScript: мозг, правила игры</li></ul>"],
+   ["🔁","Игровой цикл","<p>60 раз в секунду игра делает три шага: узнаёт нажатия, двигает всё, рисует картинку. Как мультик из быстрых кадров.</p>"],
+   ["🔢","Всё это числа","<p>Где игрок, сколько очков, какая скорость. Поменял число, и игра уже другая.</p>"]
+  ]},
+ {title:"Игра с помощью ChatGPT",sub:"Собери просьбу, по которой получится игра",icon:"✍️",color:"#ff9fd0",ach:"prompt",play:playPrompt,
+  intro:"ChatGPT пишет код, а ты главный: придумываешь игру и проверяешь результат. Собери правильную просьбу шаг за шагом.",
+  outro:"Запрос готов! Вставь его в ChatGPT, запусти игру и улучшай её маленькими шагами.",
+  brief:[
+   ["🌱","Начни с малого","<p>Одно действие в одной фразе: ловить, убегать, прыгать. Большую мечту разбей на маленькие игры.</p>"],
+   ["📄","Один файл","<p>Попроси один файл HTML и открыть его в Canvas (холсте). Там есть предпросмотр: играешь рядом с чатом. Или сохрани как game.html и открой в браузере.</p>"],
+   ["🎯","Три части","<p>Напиши про управление, правила с числами и внешний вид. Обязательно скажи, как игра заканчивается.</p>"],
+   ["🪜","По одной правке","<p>Сыграл, заметил, что не так, попросил одну правку. И снова.</p>"],
+   ["🩹","Если сломалось","<p>Напиши: что сделал, что увидел, что ожидал. Приложи снимок экрана (⌘⇧4).</p>"],
+   ["💾","Сохраняй","<p>Игра работает? Сохрани копию. Если следующая правка всё испортит, вернёшься к ней.</p>"]
+  ]}
+];
+
+$("#home").onclick=map;
+$("#snd").onclick=()=>{S.sound=!S.sound;save();hud();beep(520);};
+map();
+if(/tgWebApp/.test(location.hash)){const sc=document.createElement("script");sc.src="https://telegram.org/js/telegram-web-app.js";sc.onload=initTG;document.head.appendChild(sc);}
+</script>
+</body>
+</html>
