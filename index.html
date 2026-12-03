@@ -171,7 +171,7 @@ textarea{width:100%;min-height:210px;background:var(--soft);color:var(--ink);bor
 const KEY="keys2game.v3";
 let S={lv:{},ach:{},sound:true};
 try{const r=JSON.parse(localStorage.getItem(KEY)||"null");if(r&&r.lv)S={lv:r.lv,ach:r.ach||{},sound:r.sound!==false,reset:r.reset||0};}catch(e){}
-const BOT=""; /* имя бота без @: заполняется, когда у бота настроена кнопка игры */
+const BOT="MacQuestPixelBot"; /* имя бота без @: заполняется, когда у бота настроена кнопка игры */
 const GAME_URL="https://wakka19908-ai.github.io/bit-game/";
 const CKEY="keys2game_v3";
 let tg=null, who="", cloudReady=false;
@@ -326,7 +326,7 @@ function map(){
   }).join("");
   const got=Object.keys(ACH).filter(a=>S.ach[a]).length;
   app.innerHTML=`<div class="wrap">
-   ${allDone?diploma():`<div class="talk">${botSVG("happy")}<div class="bubble"><p>${any?`С возвращением${who?", "+who:""}! Продолжим?`:"Привет"+(who?", "+who:"")+"! Я робот Бит. Пройдём семь уровней: от клавиш ноутбука до твоей собственной игры. Жми на первый уровень!"}</p></div></div>`}
+   ${allDone?diploma():`<div class="talk">${botSVG("happy")}<div class="bubble"><p>${any?`С возвращением${who?", "+who:""}! Продолжим?`:"Привет"+(who?", "+who:"")+"! Я робот Пиксель. Пройдём семь уровней: от клавиш ноутбука до твоей собственной игры. Жми на первый уровень!"}</p></div></div>`}
    <div class="levels">${cards}</div>
    <h2>Ачивки: ${got} из ${Object.keys(ACH).length}</h2>
    <div class="achs">${Object.entries(ACH).map(([k,v])=>`<div class="ach ${S.ach[k]?"on":""}"><i>${v[0]}</i><div><b>${v[1]}</b><span>${v[2]}</span></div></div>`).join("")}</div>
