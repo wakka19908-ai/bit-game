@@ -148,7 +148,8 @@ textarea{width:100%;min-height:210px;background:var(--soft);color:var(--ink);bor
 .big s{color:#d9e2f2;text-decoration:none}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-table.fam{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:420px}table.fam th{text-align:left;font-size:14px;color:var(--dim);padding:6px 8px;border-bottom:3px solid var(--ink)}table.fam td{padding:10px 8px;border-bottom:2px solid #dbe6f5}table.fam tr.me td{background:#fff3c4;font-weight:800}
+table.fam{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:0}table.fam td:nth-child(2){overflow-wrap:anywhere}table.fam th,table.fam td:not(:nth-child(2)){white-space:nowrap}table.fam th{text-align:left;font-size:14px;color:var(--dim);padding:6px 8px;border-bottom:3px solid var(--ink)}table.fam td{padding:10px 8px;border-bottom:2px solid #dbe6f5}table.fam tr.me td{background:#fff3c4;font-weight:800}
+@media(max-width:480px){table.fam th,table.fam td{padding:8px 4px;font-size:15px}table.fam th{font-size:12px}table.fam th:nth-child(6),table.fam td:nth-child(6){display:none}}
 .swipe{font-weight:800;color:var(--dim);font-size:15px;text-align:center}
 @media (max-width:520px){header{flex-wrap:nowrap;gap:8px;padding:8px 0}header h1,header .sp{display:none}.xp{flex:1;font-size:13px;gap:6px}.xp .bar{flex:1;width:auto;min-width:40px}#toasts{top:56px}body{font-size:17px}h2{font-size:19px}.bot{flex-basis:60px;width:60px;height:60px}.bubble p{font-size:18px}.bcard{width:58px;height:110px;padding:5px;font-size:14px}.bcard .dots{gap:2px}.bcard .dots i{width:8px;height:8px}}
 </style>
@@ -183,6 +184,7 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} clou
 function mergeCloud(r){
   if(!r||!r.lv)return;
   if((S.reset||0)>(r.reset||0))return; /* локальный сброс новее облака */
+  if((r.reset||0)>(S.reset||0)){S.lv=r.lv;S.ach=r.ach||{};S.reset=r.reset;return;}
   for(const k in r.lv){const a=S.lv[k]||{},c=r.lv[k]||{};S.lv[k]={...c,...a,done:(a.done||c.done)?1:0,stars:Math.max(a.stars||0,c.stars||0),xp:Math.max(a.xp||0,c.xp||0)};}
   Object.assign(S.ach,r.ach||{}); S.reset=Math.max(S.reset||0,r.reset||0);
 }
@@ -197,28 +199,34 @@ function initTG(){
 const SB="https://xcfqvqdmkvzbwwfhfwfc.supabase.co/rest/v1/bit_players", SBK="sb_publishable_YtcANPlQmJ3S5RioFfihuw_RPiStIcA";
 const sbh=x=>Object.assign({apikey:SBK,Authorization:"Bearer "+SBK,"Content-Type":"application/json"},x||{});
 let whoRaw="";
-function pid(){ const u=tg&&(tg.initDataUnsafe||{}).user; if(u&&u.id)return "tg"+u.id; let v=""; try{v=localStorage.getItem("keys2game.pid")||"";if(!v){v="web-"+Math.random().toString(36).slice(2,12)+Date.now().toString(36);localStorage.setItem("keys2game.pid",v);}}catch(e){} return v; }
+let pidC=null;
+function pid(){ const u=tg&&(tg.initDataUnsafe||{}).user; if(u&&u.id)return "tg"+u.id; if(pidC!==null)return pidC;
+  try{let v=localStorage.getItem("keys2game.pid")||"";if(!v){v="web-"+Math.random().toString(36).slice(2,12)+Date.now().toString(36);localStorage.setItem("keys2game.pid",v);}pidC=v;}catch(e){pidC="";} return pidC; }
 const pname=()=>(whoRaw||S.name||"").trim().slice(0,40);
+let myPub=""; try{myPub=localStorage.getItem("keys2game.pub")||"";}catch(e){}
 function pushStats(){
-  const id=pid(), name=pname(); if(!id||!name)return;
+  const id=pid(), name=pname(); if(!id||!name)return Promise.resolve(false);
   const done=LEVELS.filter((l,i)=>S.lv[i]&&S.lv[i].done).length, stars=Object.values(S.lv).reduce((a,l)=>a+(l.stars||0),0);
-  try{fetch(SB.replace("bit_players","rpc/bit_upsert"),{method:"POST",headers:sbh(),body:JSON.stringify({p_id:id,p_name:name,p_xp:Math.min(1000,totalXP()),p_levels:done,p_stars:stars,p_details:{lv:S.lv,ach:Object.keys(S.ach),via:tg?"telegram":"browser"}})}).catch(()=>{});}catch(e){}
+  try{return fetch(SB.replace("bit_players","rpc/bit_upsert"),{method:"POST",keepalive:true,headers:sbh(),body:JSON.stringify({p_id:id,p_name:name.slice(0,20),p_xp:Math.min(MAXXP,totalXP()),p_levels:done,p_stars:stars,p_details:{lv:S.lv,ach:Object.keys(S.ach),via:tg?"telegram":"browser"}})})
+    .then(r=>r.ok?r.json():null).then(v=>{if(typeof v==="string"){myPub=v;try{localStorage.setItem("keys2game.pub",v);}catch(e){}}return true;}).catch(()=>false);}catch(e){return Promise.resolve(false);}
 }
-const ago=t=>{const d=Math.floor((Date.now()-new Date(t))/864e5);return d<=0?"сегодня":d===1?"вчера":d+" дн. назад";};
+const ago=t=>{const d=Math.floor((Date.now()-new Date(t))/864e5);if(isNaN(d))return "";return d<=0?"сегодня":d===1?"вчера":d+" дн. назад";};
 function family(){
-  hud(); const me=pid(), need=!pname();
+  hud(); const need=!pname();
   app.innerHTML=`<div class="wrap"><div class="talk">${botSVG("happy")}<div class="bubble"><p>Кто в семье прошёл больше всех? Проходи уровни, и твоя строчка поднимется выше.</p></div></div>
    <h2>Таблица семьи</h2>
    ${need?`<div class="sticker row"><label for="nm"><b>Как тебя зовут?</b></label><input id="nm" maxlength="20" placeholder="Имя" style="font:inherit;padding:10px 12px;border:3px solid var(--ink);border-radius:12px;flex:1 1 160px"><button class="btn small" id="nmok" type="button">Записать меня</button></div>`:""}
    <div class="sticker" id="fam" style="overflow-x:auto">Загружаю таблицу…</div>
    <div class="row"><button class="btn ghost" id="back" type="button">К карте</button></div></div>`;
   $("#back").onclick=map;
-  if(need)$("#nmok").onclick=()=>{const v=$("#nm").value.trim();if(!v)return;S.name=v.slice(0,20);save();pushStats();setTimeout(family,700);};
-  fetch(SB+"?select=id,name,xp,levels,stars,updated_at&order=xp.desc,updated_at.asc&limit=50",{headers:sbh()}).then(r=>{if(!r.ok)throw 0;return r.json();}).then(rows=>{
-    const el=$("#fam"); if(!el)return;
+  if(need){const ok=()=>{const v=$("#nm").value.trim();if(!v)return;S.name=v.slice(0,20);save();$("#nmok").disabled=true;pushStats().then(()=>family());};$("#nmok").onclick=ok;$("#nm").onkeydown=e=>{if(e.key==="Enter")ok();};}
+  const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),8000), n=v=>Number(v)||0;
+  let q; try{q=fetch(SB+"?select=pub,name,xp,levels,stars,updated_at&order=xp.desc,updated_at.asc&limit=50",{headers:sbh(),signal:ac.signal});}catch(e){q=Promise.reject(e);}
+  q.then(r=>{if(!r.ok)throw 0;return r.json();}).then(rows=>{
+    const el=$("#fam"); if(!el)return; if(!Array.isArray(rows))throw 0;
     if(!rows.length){el.textContent="Пока никого нет. Пройди первый уровень и стань первым!";return;}
-    el.innerHTML=`<table class="fam"><thead><tr><th>№</th><th>Имя</th><th>Уровни</th><th>Звёзды</th><th>Очки</th><th>Играл</th></tr></thead><tbody>${rows.map((r,i)=>`<tr class="${r.id===me?"me":""}"><td>${i<3?["🥇","🥈","🥉"][i]:i+1}</td><td>${esc(r.name)}</td><td>${r.levels} из ${LEVELS.length}</td><td>${r.stars}</td><td><b>${r.xp}</b></td><td>${ago(r.updated_at)}</td></tr>`).join("")}</tbody></table>`;
-  }).catch(()=>{const el=$("#fam");if(el)el.textContent="Таблица сейчас недоступна. Проверь интернет и открой её ещё раз.";});
+    el.innerHTML=`<table class="fam"><thead><tr><th>№</th><th>Имя</th><th>Уровни</th><th>Звёзды</th><th>Очки</th><th>Играл</th></tr></thead><tbody>${rows.map((r,i)=>`<tr class="${myPub&&r.pub===myPub?"me":""}"><td>${i<3?["🥇","🥈","🥉"][i]:i+1}</td><td>${esc(r.name)}</td><td>${n(r.levels)} из ${LEVELS.length}</td><td>${n(r.stars)}</td><td><b>${n(r.xp)}</b></td><td>${ago(r.updated_at)}</td></tr>`).join("")}</tbody></table>`;
+  }).catch(()=>{const el=$("#fam");if(el)el.textContent="Таблица сейчас недоступна. Проверь интернет и открой её ещё раз.";}).finally(()=>clearTimeout(tm));
   window.scrollTo(0,0);
 }
 let liveCtx=null; const ctxGain=()=>liveCtx&&$("#stage")?Math.max(0,liveCtx.gain-((S.lv[liveCtx.i]||{}).xp||0)):0;
@@ -359,7 +367,7 @@ function map(){
    <div class="levels">${cards}</div>
    <h2>Ачивки: ${got} из ${Object.keys(ACH).length}</h2>
    <div class="achs">${Object.entries(ACH).map(([k,v])=>`<div class="ach ${S.ach[k]?"on":""}"><i>${v[0]}</i><div><b>${v[1]}</b><span>${v[2]}</span></div></div>`).join("")}</div>
-   <div class="row"><button class="btn" id="famb" type="button">🏆 Таблица семьи</button>${shareBtn()}<button class="btn ghost small" id="reset" type="button">Начать заново</button></div>
+   <div class="row"><button class="btn" id="famb" type="button">🏆 Таблица семьи${pname()?"":" · запишись"}</button>${shareBtn()}<button class="btn ghost small" id="reset" type="button">Начать заново</button></div>
   </div>`;
   $$(".lv:not(.lock)").forEach(b=>b.onclick=()=>brief(+b.dataset.i));
   $("#famb").onclick=family;
